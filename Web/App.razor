@@ -34,6 +34,7 @@ else
             @if (Host.OpenPlanetId >= 0) { <PlanetSheet /> }
         }
         @if (Host.Toast != null) { <div class="toast" @onclick="() => { Host.Toast = null; Host.Notify(); }">@Host.Toast</div> }
+        @if (Host.ShowHelp && Host.G != null && !Host.ShowMenu) { <HelpView /> }
         @if (Host.ShowMenu) { <MenuView /> }
         else if (Host.Ended && Host.G != null && !dismissedEnd) { <EndView OnDismiss="() => { dismissedEnd = true; }" /> }
     </div>

@@ -1,0 +1,13 @@
+@inherits HostComponent
+@foreach (var a in Host.Advice.OrderByDescending(x => x.Urgent).Take(2))
+{
+    <div class="card advice @(a.Urgent ? "urgent" : "")">
+        <h3>@(a.Urgent ? "À décider : " : "Conseil : ")@a.Title</h3>
+        <p>@a.Text</p>
+        @foreach (var act in a.Actions)
+        {
+            var run = act;
+            <button class="@(a.Urgent ? "good" : "")" @onclick="() => Do(run.Run())">@run.Label</button>
+        }
+    </div>
+}

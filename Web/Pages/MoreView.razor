@@ -34,6 +34,7 @@
         <button class="good" @onclick="Save">Sauvegarder</button>
         <button class="bad" @onclick="NewGame">Nouvelle partie</button>
     </div>
+    <button class="off" @onclick="() => { Host.ShowHelp = true; Host.Notify(); }">Comment jouer</button>
     <div class="row">
         <button @onclick="Export">Exporter</button>
         <button @onclick="Import">Importer</button>

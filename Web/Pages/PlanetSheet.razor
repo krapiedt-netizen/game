@@ -46,9 +46,18 @@
                 <div class="card">
                     <h3>@ResourceCatalog.All[d.ResourceId].Name@(d.Premium ? " [riche]" : "")</h3>
                     <p class="muted">Reste @Fmt.Num(d.Remaining) · rendement @g.YieldPercent(pid, di) % · mineurs libres @g.FreeMiners(pid, di) / @GameConfig.MaxFreeMinersPerDeposit</p>
+                    @if (access == null && g.Ships.Count > 0 && d.Remaining >= g.Ships[0].CargoCapacity)
+                    {
+                        <p>Vaisseau libre : environ @Fmt.Money(BotTools.FreeMiningIncomePerDay(g, g.Ships[0], pid, di)) par jour (avant carburant)</p>
+                    }
                     @if (mine == null)
                     {
                         var cerr = g.ConcessionError(pid, di);
+                        @if (cerr == null)
+                        {
+                            long mcost = BotTools.NewMineCost(g, pid, di), mday = BotTools.MineLevelIncome(g, pid, di);
+                            <p>Mine niveau 1 : @Fmt.Money(mcost), environ @Fmt.Money(mday) par jour@(mday > 0 ? ", rentabilisée en " + Fmt.Dec((double)mcost / mday) + " jours" : "")</p>
+                        }
                         @if (cerr != null) { <p class="warn">@cerr</p> }
                         else { <button class="good" @onclick="() => BuyMine(pid, di)">Concession + mine : @Fmt.Money(BotTools.NewMineCost(g, pid, di))</button> }
                     }

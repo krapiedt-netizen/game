@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.JSInterop;
 using SpaceTrader.Sim;
@@ -21,7 +23,11 @@ namespace SpaceTrader.Web.Services
 
         public GameState G;
         public int SpeedIndex = 1;
-        public bool AutoSell = true, AutoLogistics = true;
+        public bool AutoSell, AutoLogistics;   // désactivés au départ : le joueur apprend la boucle à la main
+        public bool ShowHelp;
+        public List<Advice> Advice = new List<Advice>();
+        private readonly HashSet<string> announced = new HashSet<string>();
+        private double adviceTimer;
         public bool Ended, ShowMenu, HasSave, Ready;
         public string Toast;
         public int OpenPlanetId = -1;
@@ -39,6 +45,8 @@ namespace SpaceTrader.Web.Services
             await js.InvokeVoidAsync("st.onHidden", self);
             string b64 = await js.InvokeAsync<string>("st.load", SaveKey);
             HasSave = !string.IsNullOrEmpty(b64);
+            string opts = await js.InvokeAsync<string>("st.load", "spacetrader.opts");
+            if (opts != null && opts.Length >= 3) { AutoSell = opts[0] == '1'; AutoLogistics = opts[2] == '1'; }
             if (HasSave && !TryLoad(b64)) { G = null; HasSave = false; }
             ShowMenu = G == null;
             Ready = true;
@@ -63,6 +71,8 @@ namespace SpaceTrader.Web.Services
                 if (n > 0) { G.Run(Math.Min(n, 6000)); AfterTicks(); }
             }
             if (!Ended && G.Outcome != GameOutcome.Ongoing) { Ended = true; _ = SaveAsync(); }
+            adviceTimer += dt;
+            if (adviceTimer >= 0.5) { adviceTimer = 0; if (!Ended) UpdateAdvice(); }
             saveTimer += dt;
             if (saveTimer >= 30) { saveTimer = 0; _ = SaveAsync(); }
         }
@@ -93,12 +103,31 @@ namespace SpaceTrader.Web.Services
             }
         }
 
+        /// <summary>Recalcule les conseils ; un conseil urgent met le jeu en pause une fois pour demander une décision.</summary>
+        public void UpdateAdvice()
+        {
+            if (G == null) return;
+            Advice = Advisor.Compute(this);
+            var keys = new HashSet<string>(Advice.Select(a => a.Key));
+            announced.RemoveWhere(k => !keys.Contains(k));
+            foreach (var a in Advice)
+                if (a.Urgent && announced.Add(a.Key) && SpeedIndex > 0)
+                {
+                    SpeedIndex = 0; Tab = 0; OpenPlanetId = -1;
+                    SetToast("Décision requise : " + a.Title);
+                }
+        }
+
+        public void SaveOptions() { _ = js.InvokeVoidAsync("st.save", "spacetrader.opts", (AutoSell ? "1" : "0") + "," + (AutoLogistics ? "1" : "0")); }
+
         public void SetToast(string msg) { Toast = msg; toastTimer = 5; }
 
         /// <summary>Action du joueur : affiche l'erreur éventuelle et rafraîchit tout.</summary>
         public void Done(string error = null)
         {
             if (error != null) SetToast(error);
+            UpdateAdvice();
+            SaveOptions();
             Notify();
         }
 
@@ -109,7 +138,9 @@ namespace SpaceTrader.Web.Services
         public void NewGame(ulong seed)
         {
             G = GameState.New(seed);
-            Ended = false; acc = 0; lastDay = -1; lastLog = G.Log.Count; SpeedIndex = 1; ShowMenu = false; OpenPlanetId = -1;
+            Ended = false; acc = 0; lastDay = -1; lastLog = G.Log.Count; SpeedIndex = 3; ShowMenu = false; OpenPlanetId = -1;
+            AutoSell = false; AutoLogistics = false; announced.Clear(); Tab = 0; ShowHelp = true;
+            UpdateAdvice();
             _ = SaveAsync();
             Notify();
         }

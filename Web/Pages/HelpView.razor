@@ -1,0 +1,44 @@
+@inherits HostComponent
+<div class="overlay menu help">
+    <h2>@Slides[i].Title</h2>
+    @foreach (var line in Slides[i].Lines) { <p class="@(line.StartsWith("•") ? "bullet" : "")">@line</p> }
+    <p class="muted center">@(i + 1) / @Slides.Length</p>
+    <div class="row">
+        @if (i > 0) { <button class="off" @onclick="() => i--">Précédent</button> }
+        @if (i < Slides.Length - 1) { <button class="good" @onclick="() => i++">Suivant</button> }
+        else { <button class="good" @onclick="Close">Compris, jouer</button> }
+    </div>
+    <button class="off" @onclick="Close">Passer</button>
+</div>
+@code {
+    private int i;
+    private void Close() { Host.ShowHelp = false; Host.Notify(); }
+
+    private sealed class Slide { public string Title; public string[] Lines; }
+    private static readonly Slide[] Slides =
+    {
+        new Slide { Title = "But du jeu", Lines = new[] {
+            "Vous dirigez une compagnie minière dans une galaxie en guerre.",
+            "Vous gagnez de l'argent en extrayant des minerais et en les vendant à la bourse, puis vous investissez dans des mines, des vaisseaux et des alliances.",
+            "Vers le jour 130 à 170, une menace (invasion ou réplicateurs) arrive. Les alliances s'unissent contre elle, mais seulement si elles sont financées. Vous gagnez en la faisant repousser. Votre score est votre richesse, doublée en cas de victoire." } },
+        new Slide { Title = "Gagner de l'argent", Lines = new[] {
+            "Trois étapes, toujours les mêmes :",
+            "• Extraire : un vaisseau mine lui-même un gisement, ou une mine produit dans son entrepôt.",
+            "• Livrer : un vaisseau ramène la cargaison au port franc (ou à la capitale d'une alliance).",
+            "• Vendre : à la bourse. Plus vous vendez d'une ressource, plus son prix baisse. Les prix remontent ensuite." } },
+        new Slide { Title = "Se développer", Lines = new[] {
+            "• Une mine produit sans arrêt mais a besoin d'un vaisseau transporteur pour écouler son entrepôt.",
+            "• Les vaisseaux s'améliorent : soute (plus de cargaison), vitesse (moins de trajet, moins de carburant), escorte (moins de pertes face aux pirates).",
+            "• Chaque départ coûte du carburant, acheté à la bourse. Si votre flotte devient grande, le carburant se raréfie et son prix monte : c'est la limite naturelle de la croissance." } },
+        new Slide { Title = "Les alliances", Lines = new[] {
+            "Deux alliances se font la guerre. Chacune a une capitale avec sa propre bourse, aux prix différents.",
+            "Investir dans une alliance la rend plus puissante et améliore votre réputation : remises, redevances plus basses, accès aux gisements riches. Mais cela vous brouille avec ses ennemis.",
+            "Une capitale peut tomber : sa bourse ferme et une partie de votre stock y est perdue. Surveillez les alertes." } },
+        new Slide { Title = "Comment jouer", Lines = new[] {
+            "• Le conseiller, en haut de l'onglet Carte, vous dit quoi faire et pourquoi, avec un bouton pour le faire.",
+            "• Le jeu se met en pause quand une décision est requise.",
+            "• Vitesses : Pause, x1 (55 s par jour), x2, x5, x20. Au début, essayez x5.",
+            "• Touchez une planète sur la carte pour voir ses gisements et acheter des mines.",
+            "• Quand vous maîtrisez la boucle, activez les assistants (onglet Flotte) pour automatiser." } },
+    };
+}

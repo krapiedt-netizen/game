@@ -61,7 +61,7 @@ namespace SpaceTrader.Sim
         public const int TravelTicksPerDistance = 10;
         public const int InSystemDistance = 1;
 
-        public const long StartingCredits = 1_000_000; // 10 000 crédits
+        public const long StartingCredits = 3_500_000; // 35 000 crédits : de quoi faire un premier vrai choix (mine, second vaisseau)
         public const long ShipPrice = 1_200_000;
         public const long ShipUpkeepPerDay = 2_000;
         public const int ShipMiningRateMilli = 40;     // 0,04 unité par tick, avant dureté de la ressource

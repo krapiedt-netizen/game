@@ -1,4 +1,5 @@
 @inherits HostComponent
+<AdvicePanel />
 @{
     var u = G.Universe; Pos.Clear();
 }
@@ -33,6 +34,7 @@
         <circle cx="@F(x)" cy="@F(y - 15)" r="2.6" fill="@(s.CargoQty > 0 ? "#ffd84d" : "#ffffff")" />
     }
 </svg>
+<div class="legend">@foreach (var a in G.Alliances) { <span class="chip"><i style="background:@Names.OwnerColor(a.Id)"></i>@a.Name</span> }<span class="chip"><i style="background:#9a9aa6"></i>Neutre</span><span class="chip"><i style="background:#d933d9"></i>Menace</span></div>
 <div class="legend muted">Vaisseaux en mission : @G.Ships.FindAll(s => s.State != ShipState.Docked).Count / @G.Ships.Count. Disque cerclé : capitale ou port franc. Touchez une planète.</div>
 
 @code {
