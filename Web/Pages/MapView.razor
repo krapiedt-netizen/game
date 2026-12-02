@@ -1,0 +1,85 @@
+@inherits HostComponent
+@{
+    var u = G.Universe; Pos.Clear();
+}
+<svg class="map" viewBox="0 0 400 520" preserveAspectRatio="xMidYMid meet">
+    @foreach (var s in u.Systems)
+    {
+        var (cx, cy) = Centers(u)[s.Id];
+        @((MarkupString)$"<text x=\"{F(cx)}\" y=\"{F(cy + 46)}\" class=\"sysname\">{s.Name}</text>")
+        for (int i = 0; i < s.PlanetIds.Count; i++)
+        {
+            int pid = s.PlanetIds[i];
+            double ang = Math.PI * 2 * i / s.PlanetIds.Count - Math.PI / 2;
+            float px = cx + (float)Math.Cos(ang) * 26, py = cy + (float)Math.Sin(ang) * 26;
+            Pos[pid] = (px, py);
+        }
+    }
+    @foreach (var p in u.Planets)
+    {
+        var (px, py) = Pos[p.Id];
+        int id = p.Id;
+        bool cap = G.IsCapital(p.Id) || p.Id == GameState.CapitalId;
+        string fill = p.Destroyed ? "#262626" : Names.OwnerColor(p.OwnerId);
+        <g @onclick="() => Open(id)" class="planet">
+            <circle cx="@F(px)" cy="@F(py)" r="17" fill="transparent" />
+            <circle cx="@F(px)" cy="@F(py)" r="@(cap ? 11 : 8)" fill="@fill" stroke="@(cap ? "#fff" : "none")" stroke-width="2" />
+        </g>
+    }
+    @for (int i = 0; i < Math.Min(G.Ships.Count, 150); i++)
+    {
+        var s = G.Ships[i];
+        var (x, y) = ShipPos(s);
+        <circle cx="@F(x)" cy="@F(y - 15)" r="2.6" fill="@(s.CargoQty > 0 ? "#ffd84d" : "#ffffff")" />
+    }
+</svg>
+<div class="legend muted">Vaisseaux en mission : @G.Ships.FindAll(s => s.State != ShipState.Docked).Count / @G.Ships.Count. Disque cerclé : capitale ou port franc. Touchez une planète.</div>
+
+@code {
+    private Universe cachedFor;
+    private Dictionary<int, (float, float)> centers;
+
+    /// <summary>Positions des systèmes ajustées à l'écran, puis écartées pour éviter que deux systèmes se chevauchent.</summary>
+    private Dictionary<int, (float, float)> Centers(Universe u)
+    {
+        if (cachedFor == u && centers != null) return centers;
+        float minX = u.Systems.Min(s => s.X), maxX = u.Systems.Max(s => s.X), minY = u.Systems.Min(s => s.Y), maxY = u.Systems.Max(s => s.Y);
+        float spanX = Math.Max(1, maxX - minX), spanY = Math.Max(1, maxY - minY);
+        var x = new float[u.Systems.Count]; var y = new float[u.Systems.Count];
+        for (int i = 0; i < x.Length; i++) { x[i] = 55 + 290f * (u.Systems[i].X - minX) / spanX; y[i] = 50 + 410f * (u.Systems[i].Y - minY) / spanY; }
+        for (int it = 0; it < 60; it++)
+            for (int a = 0; a < x.Length; a++)
+                for (int b = a + 1; b < x.Length; b++)
+                {
+                    float dx = x[b] - x[a], dy = y[b] - y[a];
+                    float d = (float)Math.Sqrt(dx * dx + dy * dy);
+                    if (d >= 95) continue;
+                    if (d < 0.01f) { dx = 1; dy = 0; d = 1; }
+                    float push = (95 - d) / 2 * 0.6f;
+                    x[a] -= dx / d * push; y[a] -= dy / d * push; x[b] += dx / d * push; y[b] += dy / d * push;
+                    x[a] = Math.Clamp(x[a], 45, 355); x[b] = Math.Clamp(x[b], 45, 355);
+                    y[a] = Math.Clamp(y[a], 45, 455); y[b] = Math.Clamp(y[b], 45, 455);
+                }
+        centers = new Dictionary<int, (float, float)>();
+        for (int i = 0; i < x.Length; i++) centers[u.Systems[i].Id] = (x[i], y[i]);
+        cachedFor = u;
+        return centers;
+    }
+    private readonly Dictionary<int, (float, float)> Pos = new Dictionary<int, (float, float)>();
+    private static string F(float v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    private void Open(int id) { Host.OpenPlanetId = id; Host.Notify(); }
+
+    private (float, float) ShipPos(Ship s)
+    {
+        (float, float) P(int id) => Pos.TryGetValue(id, out var v) ? v : (0, 0);
+        if (s.State == ShipState.Docked) return P(s.LocationPlanetId);
+        if (s.State == ShipState.Mining) return P(s.TargetPlanetId);
+        int from, to;
+        if (s.State == ShipState.ToSite) { from = s.LocationPlanetId; to = s.TargetPlanetId; }
+        else { from = s.TargetPlanetId; to = s.DestPlanetId; }
+        int total = Math.Max(1, G.Universe.TravelTicks(from, to, s.Speed));
+        float t = Math.Clamp(1f - s.TicksRemaining / (float)total, 0f, 1f);
+        var a = P(from); var b = P(to);
+        return (a.Item1 + (b.Item1 - a.Item1) * t, a.Item2 + (b.Item2 - a.Item2) * t);
+    }
+}

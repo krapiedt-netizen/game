@@ -1,0 +1,54 @@
+@inherits HostComponent
+@{
+    var g = G;
+    if (x >= g.Exchanges.Count) x = 0;
+    var ex = g.Exchanges[x];
+    bool open = g.ExchangePlanets[x] >= 0;
+    var fuel = ex.Entries[ResourceCatalog.FuelId];
+    int fill = g.FuelFillPermille(x) / 10;
+    string fuelCol = fill < GameConfig.FuelRationingPercent ? "#ef6a6a" : fill < 60 ? "#f0a84a" : "#5fd18a";
+}
+<div class="tabs">
+    @for (int i = 0; i < g.Exchanges.Count; i++)
+    {
+        int k = i;
+        <button class="@(k == x ? "on" : (g.ExchangePlanets[k] < 0 ? "bad" : ""))" @onclick="() => { x = k; }">@(k == 0 ? "Port franc" : g.Alliances[k - 1].Name.Split(' ')[0])</button>
+    }
+</div>
+<div class="card">
+    <h3>@Names.ExchangeName(g, x)</h3>
+    @if (!open) { <p class="warn">Capitale tombée : bourse fermée jusqu'à la désignation d'une nouvelle capitale.</p> }
+    else
+    {
+        var err = g.AccessError(g.ExchangePlanets[x]);
+        @if (err != null) { <p class="warn">Accès : @err</p> }
+        <p class="muted">Frais @Fmt.Dec(g.ExchangeFeeBp(x) / 100.0, "0.##") %</p>
+    }
+</div>
+<div class="card" style="background:#242b36">
+    <div class="row between"><b style="color:@fuelCol">Carburant @Fmt.Price(fuel.Price) cr</b><span class="muted">@g.FuelPricePercent(x) % du prix de base</span></div>
+    <p class="muted">Remplissage @fill % · production mondiale @g.FuelProductionPerDay() par jour · @(g.IsRationed(x) ? "RATIONNEMENT, quota restant " + g.FuelQuota[x] : "pas de rationnement")</p>
+    @if (g.DepressionLevel > 0) { <p class="bad">Dépression économique niveau @g.DepressionLevel / @GameConfig.DepressionMaxLevel : la demande de toutes les ressources baisse.</p> }
+    <Spark Entry="fuel" Color="@fuelCol" />
+</div>
+@for (int r = 0; r < ResourceCatalog.All.Length; r++)
+{
+    int rr = r; var e = ex.Entries[r]; var def = ResourceCatalog.All[r];
+    int pct = (int)(e.Price * 100 / def.BasePrice);
+    string col = pct >= 110 ? "#5fd18a" : pct <= 90 ? "#ef6a6a" : "#ffffff";
+    var order = g.SellOrders.Find(o => o.ExchangeId == x && o.ResourceId == rr);
+    <div class="card">
+        <div class="row between"><b>@def.Name</b><span style="color:@col">@Fmt.Price(e.Price) cr (@pct %)</span></div>
+        <Spark Entry="e" Color="@col" />
+        <p class="muted">Votre stock : @g.Inventories[x][r] · marché @e.Stock / @e.Equilibrium · @(order != null ? "ordre limite ≥ " + Fmt.Price(order.MinPrice) : "aucun ordre")</p>
+        @if (open)
+        {
+            <div class="row">
+                <button class="good" @onclick="() => Do(g.SellInventory(rr, 0, x))">Tout vendre</button>
+                @if (order == null) { <button @onclick="() => Do(g.AddSellOrder(rr, def.BasePrice * 92 / 100, 0, x))">Ordre à 92 %</button> }
+                else { <button class="off" @onclick="() => { g.SellOrders.Remove(order); Do(null); }">Annuler l'ordre</button> }
+            </div>
+        }
+    </div>
+}
+@code { private int x; }

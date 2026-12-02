@@ -1,0 +1,102 @@
+@inherits HostComponent
+@{
+    var g = G;
+    var p = g.Universe.Planets[Host.OpenPlanetId];
+    var mv = g.Movements.Find(m => !m.Resolved && m.PlanetId == p.Id);
+    var access = g.AccessError(p.Id);
+}
+<div class="overlay sheet">
+    <div class="sheethead">
+        <h2>@p.Name@(g.IsCapital(p.Id) ? " (capitale)" : "")</h2>
+        <button class="bad" @onclick="Close">Fermer</button>
+    </div>
+    <div class="sheetbody">
+        <div class="card">
+            <p><b>@p.Type</b> · <span style="color:@Names.OwnerColor(p.OwnerId)">@Names.Owner(g, p.OwnerId)</span>@(p.OwnerId >= 0 ? " · " + Names.Tier(g.TierFor(p.Id)) : "")</p>
+            @if (p.Destroyed) { <p class="bad">Planète détruite : gisements et mines perdus.</p> }
+            else
+            {
+                <p class="muted">Garnison @p.Garrison / @g.MaxGarrison(p) · risque pirate @Fmt.Dec(g.DangerPpm(p.Id, 0) * GameConfig.TicksPerDay / 10000.0) % par jour</p>
+                @if (g.IsQuarantined(p.Id)) { <p class="warn">Quarantaine : la planète est fermée.</p> }
+                @if (access != null) { <p class="warn">@access</p> }
+                @if (g.IsCapital(p.Id) && p.Id != GameState.CapitalId) { <p class="muted">Siège d'une bourse d'alliance. Si elle tombe, la bourse ferme.</p> }
+                @if (p.Id == GameState.CapitalId) { <p class="muted">Port franc : bourse toujours ouverte.</p> }
+            }
+        </div>
+        @if (mv != null)
+        {
+            <div class="card sep">
+                <h3 class="warn">Mouvement séparatiste contre @Names.Owner(g, mv.ParentId)</h3>
+                <p class="muted">Force @mv.Strength · financé @Fmt.Money(mv.FundedCents) · issue dans @Fmt.Duration(Math.Max(0, mv.EndTick - g.Tick))<br />Les fonds sont perdus. L'alliance d'origine perd confiance en vous.</p>
+                <div class="row">
+                    @foreach (long amount in Amounts)
+                    {
+                        long am = amount; int pid = p.Id;
+                        <button class="warnbtn" @onclick="() => Do(g.FundSeparatists(pid, am))">@Fmt.Money(am)</button>
+                    }
+                </div>
+            </div>
+        }
+        @if (!p.Destroyed)
+        {
+            @for (int i = 0; i < p.Deposits.Count; i++)
+            {
+                int di = i; var d = p.Deposits[i]; int pid = p.Id;
+                var mine = g.Mines.Find(m => m.PlanetId == pid && m.DepositIndex == di);
+                <div class="card">
+                    <h3>@ResourceCatalog.All[d.ResourceId].Name@(d.Premium ? " [riche]" : "")</h3>
+                    <p class="muted">Reste @Fmt.Num(d.Remaining) · rendement @g.YieldPercent(pid, di) % · mineurs libres @g.FreeMiners(pid, di) / @GameConfig.MaxFreeMinersPerDeposit</p>
+                    @if (mine == null)
+                    {
+                        var cerr = g.ConcessionError(pid, di);
+                        @if (cerr != null) { <p class="warn">@cerr</p> }
+                        else { <button class="good" @onclick="() => BuyMine(pid, di)">Concession + mine : @Fmt.Money(BotTools.NewMineCost(g, pid, di))</button> }
+                    }
+                    else
+                    {
+                        int mid = mine.Id;
+                        string st = mine.Level == 0 ? "concession seule" : !mine.IsBuilt ? "construction" : mine.Idle ? "à l'arrêt" : "en production";
+                        <p>Mine niveau @mine.Level (@st) · entrepôt @mine.Warehouse / @mine.Capacity · sécurité @mine.SecurityLevel / @GameConfig.MaxSecurityLevel</p>
+                        <div class="row">
+                            <button class="good" @onclick="() => Do(g.UpgradeMine(mid))">Améliorer<br />@Fmt.Money(g.Discounted(g.UpgradeCostOf(mine), pid))</button>
+                            <button @onclick="() => Do(g.BuySecurity(mid))">Sécurité<br />@Fmt.Money(g.SecurityCost(mine.SecurityLevel))</button>
+                        </div>
+                        <button @onclick="() => AssignHaul(mid)">Affecter un transporteur</button>
+                    }
+                    @if (access == null) { <button class="off" @onclick="() => AssignMiner(pid, di)">Envoyer un mineur libre</button> }
+                </div>
+            }
+        }
+    </div>
+</div>
+@code {
+    private static readonly long[] Amounts = { 5_000_000, 20_000_000, 100_000_000 };
+    private void Close() { Host.OpenPlanetId = -1; Host.Notify(); }
+
+    private void BuyMine(int pid, int di)
+    {
+        string e = G.BuyConcession(pid, di);
+        if (e == null) e = G.UpgradeMine(G.Mines.Count - 1);
+        Do(e);
+    }
+
+    private Ship FreeShip()
+    {
+        foreach (var s in G.Ships) if (s.State == ShipState.Docked && s.Auto == AutoMode.None) return s;
+        return null;
+    }
+
+    private void AssignHaul(int mineId)
+    {
+        var s = FreeShip();
+        if (s == null) { Do("Aucun vaisseau libre : achetez-en un ou libérez-en dans Flotte"); return; }
+        Do(G.SetAutoHaul(s.Id, mineId));
+    }
+
+    private void AssignMiner(int pid, int di)
+    {
+        var s = FreeShip();
+        if (s == null) { Do("Aucun vaisseau libre : achetez-en un ou libérez-en dans Flotte"); return; }
+        Do(G.SetAutoMine(s.Id, pid, di));
+    }
+}

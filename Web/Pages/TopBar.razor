@@ -1,0 +1,16 @@
+@inherits HostComponent
+<header class="top">
+    <div class="row between">
+        <span class="credits">@Fmt.Money(G.Credits)</span>
+        <span class="muted">Jour @G.Day / @GameConfig.GameDays</span>
+    </div>
+    <div class="row speeds">
+        @for (int i = 0; i < Labels.Length; i++)
+        {
+            int k = i;
+            <button class="@(Host.SpeedIndex == k ? "on" : "")" @onclick="() => Host.SetSpeed(k)">@Labels[k]</button>
+        }
+    </div>
+    <div class="log">@(G.Log.Count > 0 ? G.Log[G.Log.Count - 1] : "")</div>
+</header>
+@code { private static readonly string[] Labels = { "Pause", "x1", "x2", "x5", "x20" }; }

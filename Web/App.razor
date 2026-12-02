@@ -1,0 +1,74 @@
+@using System.Threading
+@using System.Threading.Tasks
+@implements IDisposable
+@inject GameHost Host
+
+@{ if (!Host.Ended) dismissedEnd = false; }
+@if (!Host.Ready)
+{
+    <div class="boot">Chargement...</div>
+}
+else
+{
+    <div class="app">
+        @if (Host.G != null)
+        {
+            <TopBar />
+            <div class="page">
+                @switch (Host.Tab)
+                {
+                    case 0: <MapView />; break;
+                    case 1: <MarketView />; break;
+                    case 2: <FleetView />; break;
+                    case 3: <DiplomacyView />; break;
+                    default: <MoreView />; break;
+                }
+            </div>
+            <nav class="nav">
+                @for (int i = 0; i < Tabs.Length; i++)
+                {
+                    int k = i;
+                    <button class="@(Host.Tab == k ? "on" : "")" @onclick="() => Select(k)">@Tabs[k]</button>
+                }
+            </nav>
+            @if (Host.OpenPlanetId >= 0) { <PlanetSheet /> }
+        }
+        @if (Host.Toast != null) { <div class="toast" @onclick="() => { Host.Toast = null; Host.Notify(); }">@Host.Toast</div> }
+        @if (Host.ShowMenu) { <MenuView /> }
+        else if (Host.Ended && Host.G != null && !dismissedEnd) { <EndView OnDismiss="() => { dismissedEnd = true; }" /> }
+    </div>
+}
+
+@code {
+    private static readonly string[] Tabs = { "Carte", "Bourse", "Flotte", "Alliances", "Plus" };
+    private bool dismissedEnd;
+    private bool started, disposed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Host.Changed += OnChanged;
+        await Host.InitAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (started) return;
+        started = true;
+        _ = Loop();
+    }
+
+    private async Task Loop()
+    {
+        var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        int n = 0;
+        while (!disposed && await timer.WaitForNextTickAsync())
+        {
+            Host.Advance();
+            if (++n % 2 == 0) Host.Notify();
+        }
+    }
+
+    private void Select(int i) { Host.Tab = i; Host.OpenPlanetId = -1; Host.Notify(); }
+    private void OnChanged() { _ = InvokeAsync(StateHasChanged); }
+    public void Dispose() { disposed = true; Host.Changed -= OnChanged; }
+}

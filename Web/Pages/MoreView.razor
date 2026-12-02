@@ -1,0 +1,56 @@
+@inherits HostComponent
+@{
+    var g = G;
+    string kind = g.ThreatType == ThreatKind.Replicators ? "Réplicateurs" : "Invasion extraterrestre";
+}
+<div class="card threat">
+    @if (!g.ScenarioEnabled) { <h3>Scénario désactivé</h3> }
+    else if (!g.ThreatArrived)
+    {
+        <h3>MENACE ANNONCÉE : @kind</h3>
+        <p class="muted">Arrivée prévue au jour @g.ThreatArrivalDay (dans @Math.Max(0, g.ThreatArrivalDay - g.Day) jours). À son arrivée, les alliances forment une trêve contre elle.</p>
+    }
+    else
+    {
+        <h3>@kind : @g.ThreatPlanets planètes tenues</h3>
+        <p class="muted">Puissance @Fmt.Num(g.ThreatPower). Défaite si elle tient @GameConfig.ThreatDefeatPercent % des planètes, victoire si elle n'en tient plus aucune.</p>
+    }
+    <p>Coalition financée : @Fmt.Money(g.FundedCoalition)<br /><span class="muted">Environ @Fmt.Money(BotTools.CoalitionTarget) donnent une victoire très probable.</span></p>
+    <div class="row">
+        @foreach (long amount in Amounts)
+        {
+            long am = amount;
+            <button class="purple" @onclick="() => Do(g.FundCoalition(am))">Financer<br />@Fmt.Money(am)</button>
+        }
+    </div>
+</div>
+<div class="card">
+    <h3>Score actuel : @Fmt.Num(g.Score())</h3>
+    <p class="muted">Fin visée : @g.Ending()<br />Planètes vivantes @g.LivePlanets · stock @Fmt.Money(g.InventoryValue()) · actifs @Fmt.Money(g.AssetValue())<br />Extrait @Fmt.Num(g.TotalExtracted) · vendu @Fmt.Num(g.TotalSold) · volé @Fmt.Num(g.TotalStolen) · détruit @Fmt.Num(g.TotalDestroyed)<br />Carburant acheté @Fmt.Num(g.TotalFuelUnits) unités pour @Fmt.Money(g.TotalFuelCost)</p>
+</div>
+<div class="card">
+    <h3>Partie</h3>
+    <div class="row">
+        <button class="good" @onclick="Save">Sauvegarder</button>
+        <button class="bad" @onclick="NewGame">Nouvelle partie</button>
+    </div>
+    <div class="row">
+        <button @onclick="Export">Exporter</button>
+        <button @onclick="Import">Importer</button>
+    </div>
+    <p class="muted">La sauvegarde est stockée dans ce navigateur. Exportez un fichier pour la conserver ou la déplacer.</p>
+</div>
+<h3 class="sect">Journal</h3>
+@for (int i = g.Log.Count - 1, n = 0; i >= 0 && n < 40; i--, n++)
+{
+    string line = g.Log[i];
+    bool alert = line.Contains("ALERTE") || line.Contains("tombe") || line.Contains("INVASION");
+    <p class="@(alert ? "warn" : "muted") logline">@line</p>
+}
+@code {
+    private static readonly long[] Amounts = { 10_000_000, 50_000_000, 100_000_000 };
+    private async Task Save() { await Host.SaveAsync(); Do("Partie sauvegardée"); }
+    private async Task Export() { await Host.ExportAsync(); }
+    private async Task Import() { await Host.ImportAsync(); }
+    private async Task NewGame() { await Host.SaveAsync(); Host.ShowMenu = true; Host.Notify(); }
+}

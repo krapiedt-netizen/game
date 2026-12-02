@@ -1,0 +1,25 @@
+@code {
+    [Parameter] public MarketEntry Entry { get; set; }
+    [Parameter] public string Color { get; set; } = "#8fb8ff";
+    [Parameter] public int Height { get; set; } = 44;
+}
+@{
+    int n = Math.Min(Entry.HistoryCount, 48);
+    var pts = new System.Text.StringBuilder();
+    if (n >= 2)
+    {
+        var vals = new long[n];
+        var h = Entry.History;
+        for (int i = 0; i < n; i++) vals[i] = h[(((Entry.HistoryHead - n + i) % h.Length) + h.Length) % h.Length];
+        long lo = vals.Min(), hi = vals.Max();
+        if (hi == lo) hi = lo + 1;
+        for (int i = 0; i < n; i++)
+        {
+            double x = 100.0 * i / (n - 1), y = 38 - 36.0 * (vals[i] - lo) / (hi - lo);
+            pts.Append(x.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append(y.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)).Append(' ');
+        }
+    }
+}
+<svg viewBox="0 0 100 40" preserveAspectRatio="none" style="width:100%;height:@(Height)px;background:#0003;border-radius:6px">
+    <polyline points="@pts" fill="none" stroke="@Color" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+</svg>

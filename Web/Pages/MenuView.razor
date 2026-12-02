@@ -1,0 +1,18 @@
+@inherits HostComponent
+<div class="overlay menu">
+    <h1>SPACE TRADER</h1>
+    <p class="muted center">Minez, transportez, vendez à la bourse. Une menace approche : finançez la coalition.</p>
+    <input type="number" inputmode="numeric" placeholder="Seed (vide : aléatoire)" @bind="seedText" @bind:event="oninput" />
+    <button class="good big" @onclick="Start">Nouvelle partie</button>
+    @if (Host.HasSave) { <button class="big" @onclick="() => Host.ContinueAsync()">Continuer</button> }
+    <button class="off" @onclick="() => Host.ImportAsync()">Importer une sauvegarde</button>
+</div>
+@code {
+    private string seedText;
+    private void Start()
+    {
+        ulong seed;
+        if (!ulong.TryParse(seedText, out seed) || seed == 0) seed = (ulong)(DateTime.UtcNow.Ticks % 999_999_937) + 1;
+        Host.NewGame(seed);
+    }
+}

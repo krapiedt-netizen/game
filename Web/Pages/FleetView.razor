@@ -1,0 +1,86 @@
+@inherits HostComponent
+@{
+    var g = G;
+    int docked = 0, mining = 0, moving = 0, cargo = 0;
+    foreach (var s in g.Ships) { if (s.State == ShipState.Docked) docked++; else if (s.State == ShipState.Mining) mining++; else moving++; cargo += s.CargoQty; }
+    int pages = Math.Max(1, (g.Ships.Count + PerPage - 1) / PerPage);
+    if (page >= pages) page = pages - 1;
+}
+<div class="card">
+    <h3>@g.Ships.Count @(g.Ships.Count > 1 ? "vaisseaux" : "vaisseau") · @g.Mines.Count @(g.Mines.Count > 1 ? "mines" : "mine")</h3>
+    <p class="muted">Au dock @docked · en route @moving · en minage @mining · soutes @cargo<br />Entretien : @Fmt.Money(g.Ships.Count * GameConfig.ShipUpkeepPerDay) par jour<br />Carburant : @g.FuelPricePercent() % du prix de base@(g.IsRationed(0) ? " · RATIONNEMENT" : "")</p>
+    <button class="good" @onclick="() => Do(g.BuyShip())">Acheter un vaisseau : @Fmt.Money(GameConfig.ShipPrice)</button>
+</div>
+<div class="card">
+    <h3>Assistants (jeu idle)</h3>
+    <button class="@(Host.AutoSell ? "good" : "off")" @onclick="ToggleSell">@(Host.AutoSell ? "[x]" : "[ ]") Vente automatique à 92 % du prix de base</button>
+    <button class="@(Host.AutoLogistics ? "good" : "off")" @onclick="ToggleLogi">@(Host.AutoLogistics ? "[x]" : "[ ]") Logistique automatique : un transporteur par mine, les autres minent. Réaffecte les vaisseaux chaque jour.</button>
+</div>
+@if (g.Mines.Count > 0)
+{
+    <h3 class="sect">Mines</h3>
+    @foreach (var m in g.Mines)
+    {
+        var p = g.Universe.Planets[m.PlanetId]; int res = p.Deposits[m.DepositIndex].ResourceId; int pid = p.Id;
+        string st = m.Level == 0 ? "concession" : !m.IsBuilt ? "construction" : m.Idle ? "arrêtée" : "en production";
+        <button class="card btnrow" @onclick="() => { Host.OpenPlanetId = pid; Host.Notify(); }">@p.Name · @ResourceCatalog.All[res].Name · niv. @m.Level · @st<br /><span class="muted">entrepôt @m.Warehouse / @m.Capacity</span></button>
+    }
+}
+<h3 class="sect">Vaisseaux</h3>
+@if (pages > 1)
+{
+    <div class="row">
+        <button class="off" @onclick="() => { page = Math.Max(0, page - 1); }">&lt;</button>
+        <span class="center">@(page + 1) / @pages</span>
+        <button class="off" @onclick="() => { page = Math.Min(pages - 1, page + 1); }">&gt;</button>
+    </div>
+}
+@for (int i = page * PerPage; i < Math.Min(g.Ships.Count, (page + 1) * PerPage); i++)
+{
+    var s = g.Ships[i]; int id = s.Id;
+    string auto = s.Auto == AutoMode.Mine ? "auto : mine " + g.Universe.Planets[s.AutoPlanetId].Name : s.Auto == AutoMode.Haul ? "auto : transport mine " + s.AutoMineId : "manuel";
+    <div class="card">
+        <b>@s.Name</b> <span class="muted">soute @s.CargoQty / @s.CargoCapacity · vitesse @s.Speed</span>
+        <p class="muted">@Where(s)<br />@auto · livraison : @Names.ExchangeName(g, Math.Max(0, g.ExchangePlanets.IndexOf(s.AutoDestPlanetId)))</p>
+        <div class="row small">
+            <button @onclick="() => Do(g.UpgradeShip(id, KCargo))">Soute @s.CargoLevel<br />@Fmt.Money(g.ShipUpgradeCost(s.CargoLevel))</button>
+            <button @onclick="() => Do(g.UpgradeShip(id, KSpeed))">Vitesse @s.SpeedLevel<br />@Fmt.Money(g.ShipUpgradeCost(s.SpeedLevel))</button>
+            <button @onclick="() => Do(g.BuyEscort(id))">Escorte @s.EscortLevel<br />@Fmt.Money(g.SecurityCost(s.EscortLevel))</button>
+            <button class="off" @onclick="() => Cycle(id)">Livrer à<br />suivante</button>
+            <button class="off" @onclick="() => { g.ClearAuto(id); Do(null); }">Arrêter<br />l'auto</button>
+        </div>
+    </div>
+}
+@code {
+    private const int PerPage = 20;
+    private const string KCargo = "cargo", KSpeed = "vitesse";
+    private int page;
+
+    private void ToggleSell() { Host.AutoSell = !Host.AutoSell; if (Host.AutoSell) Host.AutoSellOrders(); Do(null); }
+    private void ToggleLogi() { Host.AutoLogistics = !Host.AutoLogistics; if (Host.AutoLogistics) BotTools.AssignOneToOne(G); Do(null); }
+
+    private string Where(Ship s)
+    {
+        var u = G.Universe;
+        switch (s.State)
+        {
+            case ShipState.Docked: return "au dock, " + Names.ExchangeName(G, Math.Max(0, G.ExchangePlanets.IndexOf(s.LocationPlanetId)));
+            case ShipState.ToSite: return "vers " + u.Planets[s.TargetPlanetId].Name + " (" + Fmt.Duration(s.TicksRemaining) + ")";
+            case ShipState.Mining: return "mine sur " + u.Planets[s.TargetPlanetId].Name;
+            default: return "livre à " + u.Planets[s.DestPlanetId].Name + " (" + Fmt.Duration(s.TicksRemaining) + ")";
+        }
+    }
+
+    private void Cycle(int shipId)
+    {
+        var g = G; int n = g.ExchangePlanets.Count;
+        int cur = Math.Max(0, g.ExchangePlanets.IndexOf(g.Ships[shipId].AutoDestPlanetId));
+        for (int k = 1; k <= n; k++)
+        {
+            int x = (cur + k) % n;
+            if (g.ExchangePlanets[x] < 0) continue;
+            if (g.SetDestination(shipId, g.ExchangePlanets[x]) == null) { Do(null); return; }
+        }
+        Do("Aucune autre bourse accessible");
+    }
+}

@@ -1,0 +1,11 @@
+@inherits HostComponent
+@{ var g = G; bool win = g.Outcome == GameOutcome.Victory; }
+<div class="overlay menu">
+    <h1 class="@(win ? "good-t" : "bad-t")">@(win ? "VICTOIRE" : "DÉFAITE")</h1>
+    <p class="center">@g.OutcomeText</p>
+    <h2 class="center">Score : @Fmt.Num(g.Score())</h2>
+    <p class="muted center">Jours : @g.Day · vaisseaux @g.Ships.Count · mines @g.Mines.Count<br />Extrait @Fmt.Num(g.TotalExtracted) · vendu @Fmt.Num(g.TotalSold)<br />Recettes @Fmt.Money(g.TotalRevenue) · carburant @Fmt.Money(g.TotalFuelCost)<br />Volé par les pirates : @Fmt.Num(g.TotalStolen)<br />Alliances @Fmt.Money(g.FundedAlliances) · coalition @Fmt.Money(g.FundedCoalition) · séparatistes @Fmt.Money(g.FundedSeparatists)</p>
+    <button class="good big" @onclick="() => { Host.ShowMenu = true; Host.Notify(); }">Nouvelle partie</button>
+    <button class="big" @onclick="OnDismiss">Voir la galaxie</button>
+</div>
+@code { [Parameter] public EventCallback OnDismiss { get; set; } }

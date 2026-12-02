@@ -1,0 +1,35 @@
+@inherits HostComponent
+@{ var g = G; }
+<div class="card"><p class="muted">Investir dans une alliance accroît sa puissance de guerre et votre réputation, au prix de la réputation auprès de ses ennemis. Les fonds sont définitivement perdus.</p></div>
+@foreach (var a in g.Alliances)
+{
+    int id = a.Id;
+    var t = g.TierOf(a);
+    int planets = g.Universe.Planets.FindAll(p => p.OwnerId == id).Count;
+    string cap = a.CapitalPlanetId >= 0 ? g.Universe.Planets[a.CapitalPlanetId].Name
+        : a.CapitalVacantSince >= 0 ? "tombée, nouvelle capitale dans " + Fmt.Duration(Math.Max(0, a.CapitalVacantSince + (long)GameConfig.CapitalRelocationDays * GameConfig.TicksPerDay - g.Tick)) : "aucune";
+    var enemies = string.Join(", ", a.Enemies.Select(e => g.Alliances[e].Name));
+    <div class="card">
+        <h3 style="color:@Names.OwnerColor(id)">@a.Name@(a.Alive ? "" : " (éteinte)")</h3>
+        <p>Réputation @Names.Tier(t) (@a.Reputation) · planètes @planets · puissance @Fmt.Num(a.Power)</p>
+        <p class="muted">Capitale : @cap<br />Ennemis : @(enemies.Length == 0 ? "aucun" : enemies)<br />Palier actuel : redevance @Perks.RoyaltyPercent(t) % · remise @Perks.DiscountPercent(t) % · frais de bourse -@Fmt.Dec(Perks.ExchangeFeeBonusBp(t) / 100.0, "0.##") point@(Perks.TradeAllowed(t) ? "" : " · ACCÈS INTERDIT")</p>
+        @if (a.FoundedByPlayer) { <p class="good-t">Fondée avec votre aide : palier Ami garanti.</p> }
+        <div class="row">
+            @foreach (long amount in Amounts)
+            {
+                long am = amount;
+                <button @onclick="() => Do(g.Invest(id, am))">Investir<br />@Fmt.Money(am)</button>
+            }
+        </div>
+    </div>
+}
+@if (g.Movements.Any(m => !m.Resolved))
+{
+    <h3 class="sect">Mouvements séparatistes</h3>
+    @foreach (var m in g.Movements.Where(m => !m.Resolved))
+    {
+        var p = g.Universe.Planets[m.PlanetId]; int pid = p.Id;
+        <button class="card btnrow sep" @onclick="() => { Host.OpenPlanetId = pid; Host.Notify(); }">@p.Name contre @Names.Owner(g, m.ParentId)<br /><span class="muted">force @m.Strength · financé @Fmt.Money(m.FundedCents) · issue dans @Fmt.Duration(Math.Max(0, m.EndTick - g.Tick))</span></button>
+    }
+}
+@code { private static readonly long[] Amounts = { 1_000_000, 10_000_000, 100_000_000 }; }

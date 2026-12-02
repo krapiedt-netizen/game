@@ -1,0 +1,50 @@
+:root { --bg:#0a0d17; --panel:#161b2b; --card:#1f2639; --accent:#2a5c9e; --good:#2e8c52; --bad:#a63838; --warn:#cc8c26; --off:#383f52; --muted:#9aa5bb; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin:0; height:100%; background:var(--bg); color:#fff; font-family: system-ui, -apple-system, Roboto, sans-serif; font-size:16px; overscroll-behavior:none; }
+#app { height:100%; }
+.boot { padding:40px; text-align:center; color:var(--muted); }
+.app { display:flex; flex-direction:column; height:100%; max-width:640px; margin:0 auto; position:relative; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); }
+.top { background:var(--panel); padding:8px 10px 6px; flex:none; }
+.top .credits { font-size:22px; font-weight:700; }
+.row { display:flex; gap:6px; align-items:center; margin-top:6px; }
+.row.between { justify-content:space-between; margin-top:0; }
+.row > button { flex:1; }
+.speeds button { padding:8px 4px; }
+.log { color:var(--muted); font-size:12px; min-height:30px; margin-top:4px; overflow:hidden; }
+.page { flex:1; overflow-y:auto; padding:8px; -webkit-overflow-scrolling:touch; }
+.nav { display:flex; background:var(--panel); flex:none; gap:4px; padding:6px; }
+.nav button { flex:1; padding:14px 2px; font-size:14px; }
+button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:12px 10px; font-size:15px; min-height:44px; cursor:pointer; font-family:inherit; }
+button:active { filter:brightness(0.75); }
+button.on { background:var(--accent); outline:2px solid #8fb8ff; }
+.nav button:not(.on), .speeds button:not(.on), .tabs button:not(.on):not(.bad) { background:var(--off); }
+button.good { background:var(--good); } button.bad { background:var(--bad); } button.off { background:var(--off); }
+button.purple { background:#8c408c; } button.warnbtn { background:var(--warn); }
+button.big { font-size:20px; min-height:56px; }
+.card { background:var(--card); border-radius:10px; padding:12px; margin-bottom:10px; display:block; width:100%; }
+.card > button { width:100%; margin-top:6px; }
+.card .row > button { margin-top:0; }
+.btnrow { text-align:left; color:#fff; background:var(--card); }
+.card.sep { background:#40301a; } .card.threat { background:#35203a; }
+.card h3 { margin:0 0 6px; font-size:18px; } h3.sect { margin:14px 4px 8px; font-size:18px; }
+.card p { margin:6px 0; line-height:1.35; }
+.muted { color:var(--muted); } .warn { color:#f0b050; } .bad { color:#f07070; } .bad-t { color:#f07070; } .good-t { color:#6fe090; }
+.center { text-align:center; }
+.small button { font-size:12px; padding:6px 2px; }
+.tabs { display:flex; gap:4px; margin-bottom:8px; } .tabs button { flex:1; font-size:13px; padding:10px 2px; }
+.tabs button.bad { background:var(--bad); }
+.map { width:100%; height:auto; background:#05070d; border-radius:10px; display:block; }
+.map .sysname { fill:#8b95ab; font-size:9px; text-anchor:middle; pointer-events:none; }
+.map .planet { cursor:pointer; }
+.legend { font-size:12px; margin:6px 2px; }
+.logline { margin:4px 2px; font-size:13px; }
+.overlay { position:fixed; inset:0; background:rgba(5,7,13,.97); z-index:20; overflow-y:auto; padding:16px; }
+.overlay.sheet { background:rgba(0,0,0,.78); padding:10px; display:flex; flex-direction:column; max-width:640px; margin:0 auto; }
+.sheet .sheethead { background:var(--panel); border-radius:10px 10px 0 0; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.sheet .sheethead h2 { margin:0; font-size:20px; }
+.sheet .sheetbody { background:var(--panel); border-radius:0 0 10px 10px; padding:8px; overflow-y:auto; flex:1; }
+.menu { display:flex; flex-direction:column; gap:14px; justify-content:center; max-width:480px; margin:0 auto; }
+.menu h1 { text-align:center; font-size:38px; margin:0; letter-spacing:2px; }
+.menu input { padding:16px; font-size:20px; border-radius:10px; border:0; text-align:center; background:var(--card); color:#fff; }
+.toast { position:fixed; left:10px; right:10px; top:calc(env(safe-area-inset-top) + 8px); z-index:50; background:#9a2e2e; padding:12px; border-radius:10px; font-size:14px; max-width:620px; margin:0 auto; }
+button.bad, button.good, button.off, button.purple, button.warnbtn, button.on { color:#fff; }
