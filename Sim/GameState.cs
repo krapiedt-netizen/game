@@ -41,6 +41,9 @@ namespace SpaceTrader.Sim
         // Compteurs de conservation : extrait = vendu + en stock + volé + redevances + détruit
         public long TotalExtracted;
         public long TotalSold;
+        public long TotalBought;         // unités achetées à une bourse pour le négoce
+        public long TotalTradeProfit;    // somme des profits nets de négoce (hors carburant)
+        public int TradeTrips;
         public long TotalStolen;
         public long TotalTaxed;
         public long TotalDestroyed;
@@ -169,6 +172,8 @@ namespace SpaceTrader.Sim
                 }
         }
 
+        public bool TradeRouteOpen(int a, int b) => FlowOpen(a, b);
+
         private bool FlowOpen(int a, int b)
         {
             foreach (int x in new[] { a, b })
@@ -230,14 +235,127 @@ namespace SpaceTrader.Sim
             }
         }
 
+
+        // ---------- Négoce ----------
+
+        /// <summary>Indice de la bourse où le vaisseau est docké, -1 si aucune n'est ouverte.</summary>
+        public int ShipExchange(Ship s)
+        {
+            int x = ExchangePlanets.IndexOf(s.LocationPlanetId);
+            if (x < 0 || AccessError(s.LocationPlanetId) != null) return -1;
+            return x;
+        }
+
+        /// <summary>Quantité achetable : bornée par la soute libre, le stock de la bourse et les crédits.</summary>
+        public int MaxBuyable(int shipId, int resourceId)
+        {
+            var s = Ships[shipId]; int x = ShipExchange(s);
+            if (x < 0 || s.State != ShipState.Docked || s.DockCooldown > 0 || resourceId == ResourceCatalog.FuelId) return 0;
+            int n = Math.Min(s.CargoCapacity - s.CargoQty, Exchanges[x].Entries[resourceId].Stock);
+            int fee = ExchangeFeeBp(x);
+            while (n > 0) { long c = Exchanges[x].PreviewBuy(resourceId, n, fee); if (c >= 0 && c <= Credits) break; n--; }
+            return Math.Max(0, n);
+        }
+
+        /// <summary>Charge qty unités à la bourse du dock. La quantité est réduite à la soute libre, au stock et aux crédits.</summary>
+        public string BuyCargo(int shipId, int resourceId, int qty, out int bought)
+        {
+            bought = 0;
+            if (shipId < 0 || shipId >= Ships.Count) return "Vaisseau inconnu";
+            var s = Ships[shipId];
+            if (s.State != ShipState.Docked) return "Vaisseau indisponible";
+            if (resourceId < 0 || resourceId >= ResourceCatalog.All.Length || resourceId == ResourceCatalog.FuelId) return "Ressource inconnue";
+            int x = ShipExchange(s);
+            if (x < 0) return "Aucune bourse ouverte à ce dock";
+            if (s.DockCooldown > 0) return "Chargement en cours : " + s.DockCooldown / 60 + " h restantes";
+            if (s.CargoQty > 0 && s.CargoResourceId != resourceId) return "Soute occupée par une autre ressource";
+            qty = Math.Min(qty, MaxBuyable(shipId, resourceId));
+            if (qty <= 0) return "Rien à acheter (stock, soute ou crédits)";
+            int fee = ExchangeFeeBp(x);
+            long cost = Exchanges[x].Buy(resourceId, qty, fee);
+            Credits -= cost;
+            s.CargoResourceId = resourceId; s.CargoQty += qty; s.CargoCostCents += cost;
+            TotalBought += qty;
+            bought = qty;
+            return null;
+        }
+
+        /// <summary>Envoie la cargaison vers la bourse destX. Elle y est vendue à l'arrivée. Le carburant est payé au départ.</summary>
+        public string SendTrade(int shipId, int destExchange, bool empty = false)
+        {
+            if (shipId < 0 || shipId >= Ships.Count) return "Vaisseau inconnu";
+            var s = Ships[shipId];
+            if (s.State != ShipState.Docked) return "Vaisseau indisponible";
+            if (s.DockCooldown > 0 && s.CargoQty <= 0) return "Chargement en cours : " + s.DockCooldown / 60 + " h restantes";
+            if (s.CargoQty <= 0 && !empty) return "Soute vide";
+            if (empty && s.CargoQty > 0) return "Soute non vide";
+            int from = ShipExchange(s);
+            if (from < 0) return "Aucune bourse ouverte à ce dock";
+            if (destExchange < 0 || destExchange >= Exchanges.Count || destExchange == from) return "Destination invalide";
+            int dest = ExchangePlanets[destExchange];
+            { var derr = DestinationError(dest); if (derr != null) return derr; }
+            int ticks = Universe.TravelTicks(s.LocationPlanetId, dest, s.Speed);
+            { var ferr = ChargeFuel(s, ticks, 0); if (ferr != null) return ferr; }
+            s.Mission = ShipMission.Trade;
+            s.DestPlanetId = dest;
+            s.TargetPlanetId = s.LocationPlanetId; // zone de risque pirate : proche du départ
+            s.TicksRemaining = ticks;
+            s.State = ShipState.Returning;
+            return null;
+        }
+
+        /// <summary>Déplace un cargo vide vers une autre bourse (carburant payé), pour y chercher de meilleures occasions.</summary>
+        public string Reposition(int shipId, int destExchange) => SendTrade(shipId, destExchange, true);
+
+        public string BuyAndSend(int shipId, int resourceId, int qty, int destExchange)
+        {
+            var e = Ships[shipId].CargoQty > 0 ? "Soute non vide" : null;
+            if (e != null) return e;
+            int fromX = ShipExchange(Ships[shipId]);
+            string err = BuyCargo(shipId, resourceId, qty, out _);
+            if (err != null) return err;
+            err = SendTrade(shipId, destExchange);
+            if (err != null) UndoCargo(shipId, fromX);
+            return err;
+        }
+
+        /// <summary>Annule l'achat d'une cargaison non partie : remet les unités en bourse, et rend le prix payé (sans les frais de glissement perdus).</summary>
+        private void UndoCargo(int shipId, int x)
+        {
+            var s = Ships[shipId];
+            Exchanges[x].Entries[s.CargoResourceId].Stock += s.CargoQty;
+            Credits += s.CargoCostCents;
+            TotalBought -= s.CargoQty;
+            s.CargoQty = 0; s.CargoCostCents = 0; s.CargoResourceId = -1;
+        }
+
+        /// <summary>Estimation nette d'un trajet de négoce : (coût d'achat, produit de vente, carburant estimé en crédits). Retourne false si impossible.</summary>
+        public bool QuoteTrade(int shipId, int resourceId, int fromX, int toX, out int qty, out long cost, out long proceeds, out long fuelCost)
+        {
+            qty = 0; cost = proceeds = fuelCost = 0;
+            var s = Ships[shipId];
+            if (fromX == toX || fromX < 0 || toX < 0 || fromX >= Exchanges.Count || toX >= Exchanges.Count) return false;
+            if (ExchangePlanets[fromX] < 0 || ExchangePlanets[toX] < 0) return false;
+            if (!FlowOpen(fromX, toX)) return false;
+            qty = Math.Min(s.CargoCapacity, Exchanges[fromX].Entries[resourceId].Stock);
+            int feeA = ExchangeFeeBp(fromX), feeB = ExchangeFeeBp(toX);
+            while (qty > 0) { long c = Exchanges[fromX].PreviewBuy(resourceId, qty, feeA); if (c >= 0) { cost = c; break; } qty--; }
+            if (qty <= 0) return false;
+            proceeds = Exchanges[toX].PreviewSell(resourceId, qty, feeB);
+            int ticks = Universe.TravelTicks(ExchangePlanets[fromX], ExchangePlanets[toX], s.Speed);
+            int fuel = FuelNeeded(s, ticks);
+            fuelCost = fuel * Exchanges[fromX].Price(ResourceCatalog.FuelId);
+            return true;
+        }
+
         // ---------- Flotte ----------
 
-        public string BuyShip()
+        public string BuyShip(ShipRole role = ShipRole.Logistics)
         {
             if (Credits < GameConfig.ShipPrice) return "Crédits insuffisants";
             Credits -= GameConfig.ShipPrice;
             int id = Ships.Count;
-            Ships.Add(new Ship { Id = id, Name = "Vaisseau " + (id + 1), InvestedCents = GameConfig.ShipPrice });
+            Ships.Add(new Ship { Id = id, Name = (role == ShipRole.Trade ? "Cargo " : "Vaisseau ") + (id + 1), InvestedCents = GameConfig.ShipPrice, Role = role, LocationPlanetId = CapitalId, DestPlanetId = CapitalId });
             return null;
         }
 
@@ -526,6 +644,7 @@ namespace SpaceTrader.Sim
             switch (s.State)
             {
                 case ShipState.Docked:
+                    if (s.DockCooldown > 0) s.DockCooldown--;
                     TryAuto(s);
                     break;
                 case ShipState.ToSite:
@@ -594,6 +713,15 @@ namespace SpaceTrader.Sim
                 return; // reste en état Returning
             }
             int ex = ExchangePlanets.IndexOf(s.DestPlanetId);
+            if (s.Mission == ShipMission.Trade && s.CargoQty > 0 && ex >= 0)
+            {
+                long proceeds = Exchanges[ex].Sell(s.CargoResourceId, s.CargoQty, ExchangeFeeBp(ex));
+                Credits += proceeds; TotalRevenue += proceeds; TotalSold += s.CargoQty;
+                s.LastTradeProfit = proceeds - s.CargoCostCents;
+                TotalTradeProfit += s.LastTradeProfit; TradeTrips++;
+                s.CargoQty = 0; s.CargoCostCents = 0;
+            }
+            if (s.Mission == ShipMission.Trade) s.DockCooldown = GameConfig.TradeTurnaroundTicks;
             if (s.CargoQty > 0 && s.CargoResourceId >= 0 && ex >= 0) Inventories[ex][s.CargoResourceId] += s.CargoQty;
             s.CargoQty = 0;
             s.CargoResourceId = -1;

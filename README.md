@@ -9,3 +9,7 @@ Jeu de commerce spatial idle : minage, logistique, bourses par capitale d'allian
 - `docs/` : conception de l'interface et notes web.
 
 Publication : chaque push sur `main` lance les tests puis déploie `Web` sur GitHub Pages (réglage à faire une fois : Settings, Pages, Source : GitHub Actions).
+
+## Négoce (mise à jour)
+
+Le jeu est centré sur l'arbitrage entre bourses : on achète sur une bourse (quantité bornée par la soute, le stock et les crédits), on envoie le cargo, la vente se fait à l'arrivée. Les mines restent un investissement : leur transporteur et la vente de leur production sont automatiques. Un délai de 8 h de jeu au dock borne le nombre de trajets. Expérience : `dotnet run -c Release --project Sim.Headless -- arb <seeds> <cargos> <pas en ticks>`.

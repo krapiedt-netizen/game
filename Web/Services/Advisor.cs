@@ -80,80 +80,52 @@ namespace SpaceTrader.Web.Services
 
         public static string Where(GameState g, Option o) => g.Universe.Planets[o.Planet].Name + ", " + ResourceCatalog.All[o.Resource].Name;
 
+        public static long MineTotalCost(GameState g, int planet, int dep) => BotTools.NewMineCost(g, planet, dep) + GameConfig.ShipPrice;
+
         public static List<Advice> Compute(GameHost host)
         {
             var g = host.G; var list = new List<Advice>();
             if (g == null || g.Outcome != GameOutcome.Ongoing) return list;
 
-            // 1. Vaisseau sans mission
-            var idle = g.Ships.Find(s => s.State == ShipState.Docked && s.Auto == AutoMode.None);
-            if (idle != null)
+            // 1. Cargo au dock : meilleures occasions d'arbitrage
+            foreach (var idle in g.Ships.Where(s => s.Role == ShipRole.Trade && s.State == ShipState.Docked && s.DockCooldown == 0))
             {
-                var a = new Advice { Key = "idle", Urgent = true, Title = idle.Name + " attend une mission",
-                    Text = "Un vaisseau au dock ne rapporte rien. Il extrait lui-même un minerai, le rapporte au port franc et vous le vendez. Voici les meilleurs gisements (revenu net estimé, carburant déduit) :" };
-                foreach (var o in FreeMiningOptions(g, idle, 3))
+                var ops = TradeTools.Opportunities(g, idle.Id).Take(3).ToList();
+                bool first = g.TradeTrips == 0 && g.Day <= 2;
+                var a = new Advice { Key = "idle" + idle.Id, Urgent = first, Title = idle.Name + " est au dock",
+                    Text = "Achetez ici une ressource bon marché, à hauteur de votre soute, et vendez-la sur la bourse où elle est plus chère. Estimation nette de frais, glissement et carburant :" };
+                foreach (var o in ops)
                 {
                     var op = o; int sid = idle.Id;
-                    a.Actions.Add(new AdviceAction { Label = $"{Where(g, op)} : ~{Fmt.Money(op.PerDayCents)} par jour", Run = () => g.SetAutoMine(sid, op.Planet, op.Deposit) });
+                    a.Actions.Add(new AdviceAction { Label = $"{ResourceCatalog.All[op.ResourceId].Name} {op.Qty} u. vers {Names.ExchangeName(g, op.ToX)} : +{Fmt.Money(op.Net)}", Run = () => g.BuyAndSend(sid, op.ResourceId, op.Qty, op.ToX) });
                 }
-                if (a.Actions.Count > 0) list.Add(a);
-            }
-
-            // 2. Marchandises en stock non vendues
-            long stockValue = g.InventoryValue();
-            if (stockValue > 0 && !host.AutoSell)
-            {
-                var a = new Advice { Key = "sell", Title = "Marchandises à vendre : " + Fmt.Money(stockValue),
-                    Text = "Votre cargaison livrée attend au port. Vous la vendez au prix du marché, qui baisse à chaque unité vendue. Patienter peut donner un meilleur prix." };
-                a.Actions.Add(new AdviceAction { Label = "Tout vendre", Run = () => { BotTools.SellAll(g); return null; } });
+                if (a.Actions.Count == 0) { a.Text = "Aucun écart rentable depuis cette bourse pour le moment. Les cours évoluent : patientez, ou déplacez le cargo à vide vers une autre bourse."; a.Title = idle.Name + " : pas d'occasion ici"; }
                 list.Add(a);
+                break;
             }
 
-            // 3. Première mine / nouvelle mine abordable
+            // 2. Mine abordable (avec son transporteur automatique)
             long reserve = BotTools.FuelReserve(g);
-            var mines = MineOptions(g, g.Credits - reserve, 2);
-            if (mines.Count > 0 && (g.Mines.Count == 0 || g.Credits > 2 * mines[0].CostCents))
+            var mines = MineOptions(g, g.Credits - reserve - GameConfig.ShipPrice, 2);
+            if (mines.Count > 0 && g.Credits > 2 * (mines[0].CostCents + GameConfig.ShipPrice))
             {
                 var best = mines[0];
-                var a = new Advice { Key = "mine" + g.Mines.Count, Urgent = g.Mines.Count == 0, Title = g.Mines.Count == 0 ? "Votre première mine" : "Une nouvelle mine est abordable",
-                    Text = "Une mine produit toute seule dans un entrepôt, mais il faut un vaisseau transporteur pour amener sa production à la bourse. Rentabilisée en " + Fmt.Dec(best.PaybackDays) + " jours." };
+                var a = new Advice { Key = "mine" + g.Mines.Count, Title = "Investir dans une mine",
+                    Text = "Une mine produit en continu, un transporteur automatique en écoule la production et elle est vendue à la bourse. Rentabilité estimée : " + Fmt.Dec(best.PaybackDays) + " jours, hors transporteur (" + Fmt.Money(GameConfig.ShipPrice) + ")." };
                 foreach (var o in mines)
                 {
                     var op = o;
-                    a.Actions.Add(new AdviceAction { Label = $"{Where(g, op)} : {Fmt.Money(op.CostCents)} (~{Fmt.Money(op.PerDayCents)} par jour)", Run = () => { string e = g.BuyConcession(op.Planet, op.Deposit); return e ?? g.UpgradeMine(g.Mines.Count - 1); } });
+                    a.Actions.Add(new AdviceAction { Label = $"{Where(g, op)} : {Fmt.Money(op.CostCents + GameConfig.ShipPrice)} (~{Fmt.Money(op.PerDayCents)} par jour)", Run = () => BuyMine(g, op.Planet, op.Deposit) });
                 }
                 list.Add(a);
             }
 
-            // 4. Mine sans transporteur
-            var orphan = g.Mines.Find(m => m.IsBuilt && !g.Ships.Exists(s => s.Auto == AutoMode.Haul && s.AutoMineId == m.Id));
-            if (orphan != null)
-            {
-                var p = g.Universe.Planets[orphan.PlanetId];
-                var free = g.Ships.Find(s => s.Auto == AutoMode.None && s.State == ShipState.Docked) ?? g.Ships.Find(s => s.Auto == AutoMode.Mine);
-                var a = new Advice { Key = "haul" + orphan.Id, Title = "Mine de " + p.Name + " sans transporteur",
-                    Text = $"Son entrepôt contient {orphan.Warehouse} unités et se remplit. Sans transporteur, la production s'arrête quand il est plein." };
-                if (free != null) { int sid = free.Id, mid = orphan.Id; a.Actions.Add(new AdviceAction { Label = "Affecter " + free.Name + " comme transporteur", Run = () => g.SetAutoHaul(sid, mid) }); }
-                if (g.Credits >= GameConfig.ShipPrice + reserve) { int mid = orphan.Id; a.Actions.Add(new AdviceAction { Label = "Acheter un vaisseau transporteur : " + Fmt.Money(GameConfig.ShipPrice), Run = () => { string e = g.BuyShip(); return e ?? g.SetAutoHaul(g.Ships.Count - 1, mid); } }); }
-                if (a.Actions.Count > 0) list.Add(a);
-            }
-
-            // 5. Carburant
+            // 3. Carburant
             if (g.FuelPricePercent() > 150 || g.IsRationed(0))
                 list.Add(new Advice { Key = "fuel", Title = g.IsRationed(0) ? "Rationnement du carburant" : "Carburant cher",
-                    Text = $"Le carburant coûte {g.FuelPricePercent()} % de son prix de base. Chaque départ en consomme : agrandir la flotte devient moins rentable, les améliorations de vitesse économisent du carburant." });
+                    Text = $"Le carburant coûte {g.FuelPricePercent()} % de son prix de base et il est déduit de chaque trajet : les marges des petits écarts disparaissent." });
 
-            // 6. Automatisation, une fois le principe compris
-            if (g.Day >= 12 && (!host.AutoSell || !host.AutoLogistics) && g.Ships.Count >= 2)
-            {
-                var a = new Advice { Key = "auto", Title = "Automatiser pour aller plus vite",
-                    Text = "Vous maîtrisez la boucle. Les assistants vendent à un prix plancher et réaffectent les vaisseaux chaque jour, ce qui permet d'accélérer le temps." };
-                if (!host.AutoSell) a.Actions.Add(new AdviceAction { Label = "Activer la vente automatique", Run = () => { host.AutoSell = true; host.AutoSellOrders(); return null; } });
-                if (!host.AutoLogistics) a.Actions.Add(new AdviceAction { Label = "Activer la logistique automatique", Run = () => { host.AutoLogistics = true; BotTools.AssignOneToOne(g); return null; } });
-                list.Add(a);
-            }
-
-            // 7. Menace
+            // 4. Menace
             if (g.ScenarioEnabled)
             {
                 long left = g.ThreatArrivalDay - g.Day;
@@ -162,10 +134,20 @@ namespace SpaceTrader.Web.Services
                         Text = "Pour gagner, la coalition des alliances doit être financée avant l'arrivée de la menace. Visez environ " + Fmt.Money(BotTools.CoalitionTarget) + ", onglet Plus.",
                         Actions = { new AdviceAction { Label = "Financer 100 k cr", Run = () => g.FundCoalition(10_000_000) } } });
             }
-
-            if (list.Count == 0)
-                list.Add(new Advice { Key = "wait", Title = "Rien d'urgent", Text = "Vos vaisseaux travaillent. Accélérez le temps, ou regardez Alliances : investir donne des remises, des redevances plus basses et de la protection." });
             return list;
+        }
+
+        /// <summary>Concession, construction niveau 1 et transporteur automatique, en un achat.</summary>
+        public static string BuyMine(GameState g, int planet, int dep)
+        {
+            long need = BotTools.NewMineCost(g, planet, dep) + GameConfig.ShipPrice;
+            if (g.Credits < need) return "Crédits insuffisants : " + Fmt.Money(need) + " requis (mine + transporteur)";
+            string e = g.BuyConcession(planet, dep);
+            if (e == null) e = g.UpgradeMine(g.Mines.Count - 1);
+            if (e != null) return e;
+            e = g.BuyShip(ShipRole.Logistics);
+            BotTools.AssignOneToOne(g);
+            return e;
         }
     }
 }

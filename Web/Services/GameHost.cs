@@ -23,7 +23,7 @@ namespace SpaceTrader.Web.Services
 
         public GameState G;
         public int SpeedIndex = 1;
-        public bool AutoSell, AutoLogistics;   // désactivés au départ : le joueur apprend la boucle à la main
+        public bool AutoSell = true, AutoLogistics = true; // la logistique et la vente de la production des mines sont invisibles et toujours actives
         public bool ShowHelp;
         public List<Advice> Advice = new List<Advice>();
         private readonly HashSet<string> announced = new HashSet<string>();
@@ -45,8 +45,6 @@ namespace SpaceTrader.Web.Services
             await js.InvokeVoidAsync("st.onHidden", self);
             string b64 = await js.InvokeAsync<string>("st.load", SaveKey);
             HasSave = !string.IsNullOrEmpty(b64);
-            string opts = await js.InvokeAsync<string>("st.load", "spacetrader.opts");
-            if (opts != null && opts.Length >= 3) { AutoSell = opts[0] == '1'; AutoLogistics = opts[2] == '1'; }
             if (HasSave && !TryLoad(b64)) { G = null; HasSave = false; }
             ShowMenu = G == null;
             Ready = true;
@@ -118,7 +116,7 @@ namespace SpaceTrader.Web.Services
                 }
         }
 
-        public void SaveOptions() { _ = js.InvokeVoidAsync("st.save", "spacetrader.opts", (AutoSell ? "1" : "0") + "," + (AutoLogistics ? "1" : "0")); }
+        public void SaveOptions() { }
 
         public void SetToast(string msg) { Toast = msg; toastTimer = 5; }
 
@@ -138,8 +136,9 @@ namespace SpaceTrader.Web.Services
         public void NewGame(ulong seed)
         {
             G = GameState.New(seed);
+            G.Ships[0].Role = ShipRole.Trade; G.Ships[0].Name = "Cargo 1"; // le vaisseau de départ commerce ; les transporteurs de mines sont automatiques
             Ended = false; acc = 0; lastDay = -1; lastLog = G.Log.Count; SpeedIndex = 3; ShowMenu = false; OpenPlanetId = -1;
-            AutoSell = false; AutoLogistics = false; announced.Clear(); Tab = 0; ShowHelp = true;
+            announced.Clear(); Tab = 0; ShowHelp = true;
             UpdateAdvice();
             _ = SaveAsync();
             Notify();

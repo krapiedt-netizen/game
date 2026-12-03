@@ -87,11 +87,13 @@ namespace SpaceTrader.Sim
         public static void AssignOneToOne(GameState g)
         {
             var built = g.Mines.FindAll(m => m.IsBuilt && g.AccessError(m.PlanetId) == null);
-            for (int i = 0; i < g.Ships.Count; i++)
+            int k = 0;
+            foreach (var ship in g.Ships)
             {
-                var ship = g.Ships[i];
-                if (i < built.Count) { if (ship.Auto != AutoMode.Haul || ship.AutoMineId != built[i].Id) g.SetAutoHaul(i, built[i].Id); }
+                if (ship.Role != ShipRole.Logistics) continue; // les cargos de négoce sont pilotés par le joueur
+                if (k < built.Count) { if (ship.Auto != AutoMode.Haul || ship.AutoMineId != built[k].Id) g.SetAutoHaul(ship.Id, built[k].Id); }
                 else AssignFree(g, ship);
+                k++;
             }
         }
 

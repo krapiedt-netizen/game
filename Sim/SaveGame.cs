@@ -12,7 +12,7 @@ namespace SpaceTrader.Sim
     /// </summary>
     public static class SaveGame
     {
-        public const int Version = 4;
+        public const int Version = 5;
         private const uint Magic = 0x44525453; // "STRD" en little endian
         private const int MaxCount = 1_000_000;
 
@@ -76,6 +76,7 @@ namespace SpaceTrader.Sim
             w.Write(g.TotalExtracted); w.Write(g.TotalSold); w.Write(g.TotalStolen); w.Write(g.TotalTaxed); w.Write(g.TotalDestroyed); w.Write(g.TotalRevenue);
             w.Write(g.TotalFuelUnits); w.Write(g.TotalFuelCost); w.Write(g.FuelProdMultPermille); w.Write(g.DepressionLevel);
             w.Write(g.FundedAlliances); w.Write(g.FundedCoalition); w.Write(g.FundedSeparatists);
+            w.Write(g.TotalBought); w.Write(g.TotalTradeProfit); w.Write(g.TradeTrips);
             WriteRng(w, g.MarketRng); WriteRng(w, g.EventRng); WriteRng(w, g.AllianceRng); WriteRng(w, g.PirateRng); WriteRng(w, g.ScenarioRng);
 
             WriteUniverse(w, g.Universe);
@@ -147,6 +148,7 @@ namespace SpaceTrader.Sim
             w.Write(s.TicksRemaining); w.Write(s.PendingLoad); w.Write(s.CargoResourceId); w.Write(s.CargoQty); w.Write(s.MiningFrac);
             w.Write((int)s.Auto); w.Write(s.AutoPlanetId); w.Write(s.AutoDepositIndex); w.Write(s.AutoMineId);
             w.Write(s.LocationPlanetId); w.Write(s.DestPlanetId); w.Write(s.AutoDestPlanetId);
+            w.Write((int)s.Role); w.Write(s.CargoCostCents); w.Write(s.LastTradeProfit); w.Write(s.DockCooldown);
         }
 
         private static void WriteMine(BinaryWriter w, Mine m)
@@ -189,6 +191,7 @@ namespace SpaceTrader.Sim
             g.TotalDestroyed = r.ReadInt64(); g.TotalRevenue = r.ReadInt64();
             g.TotalFuelUnits = r.ReadInt64(); g.TotalFuelCost = r.ReadInt64(); g.FuelProdMultPermille = r.ReadInt32(); g.DepressionLevel = r.ReadInt32();
             g.FundedAlliances = r.ReadInt64(); g.FundedCoalition = r.ReadInt64(); g.FundedSeparatists = r.ReadInt64();
+            g.TotalBought = r.ReadInt64(); g.TotalTradeProfit = r.ReadInt64(); g.TradeTrips = r.ReadInt32();
             g.MarketRng = ReadRng(r); g.EventRng = ReadRng(r); g.AllianceRng = ReadRng(r); g.PirateRng = ReadRng(r); g.ScenarioRng = ReadRng(r);
 
             g.Universe = ReadUniverse(r);
@@ -277,6 +280,7 @@ namespace SpaceTrader.Sim
             s.TicksRemaining = r.ReadInt32(); s.PendingLoad = r.ReadInt32(); s.CargoResourceId = r.ReadInt32(); s.CargoQty = r.ReadInt32(); s.MiningFrac = r.ReadInt32();
             s.Auto = CheckEnum<AutoMode>(r.ReadInt32()); s.AutoPlanetId = r.ReadInt32(); s.AutoDepositIndex = r.ReadInt32(); s.AutoMineId = r.ReadInt32();
             s.LocationPlanetId = r.ReadInt32(); s.DestPlanetId = r.ReadInt32(); s.AutoDestPlanetId = r.ReadInt32();
+            s.Role = CheckEnum<ShipRole>(r.ReadInt32()); s.CargoCostCents = r.ReadInt64(); s.LastTradeProfit = r.ReadInt64(); s.DockCooldown = Math.Max(0, r.ReadInt32());
             return s;
         }
 

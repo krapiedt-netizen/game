@@ -204,7 +204,7 @@ namespace SpaceTrader.Tests
             Assert.Equal(ShipState.Docked, g.Ships[0].State);
             Assert.True(g.TotalExtracted > 0);
             Assert.True(g.Inventory[g.Universe.Planets[0].Deposits[0].ResourceId] > 0);
-            Assert.Equal(g.TotalExtracted, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
+            Assert.Equal(g.TotalExtracted + g.TotalBought, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
         }
 
         [Fact]
@@ -227,7 +227,7 @@ namespace SpaceTrader.Tests
             Assert.Null(g.StartHaul(0, 0));
             g.Run(5000);
             Assert.True(g.Inventory[res] > 0);               // livré à la capitale par le vaisseau
-            Assert.Equal(g.TotalExtracted, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
+            Assert.Equal(g.TotalExtracted + g.TotalBought, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
         }
 
         [Fact]
@@ -240,7 +240,7 @@ namespace SpaceTrader.Tests
             g.Run(GameConfig.MineBuildTicks + 10L * GameConfig.TicksPerDay);
             int res = g.Universe.Planets[0].Deposits[0].ResourceId;
             Assert.True(g.Inventory[res] > 100);
-            Assert.Equal(g.TotalExtracted, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
+            Assert.Equal(g.TotalExtracted + g.TotalBought, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
         }
 
         [Fact]
@@ -451,7 +451,7 @@ namespace SpaceTrader.Tests
             g.SetAutoMine(0, 1, 0);
             g.Run(300L * GameConfig.TicksPerDay);
             Assert.True(g.TotalStolen > 0);
-            Assert.Equal(g.TotalExtracted, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
+            Assert.Equal(g.TotalExtracted + g.TotalBought, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
         }
 
         [Fact]
@@ -717,7 +717,7 @@ namespace SpaceTrader.Tests
             Assert.True(planet.Garrison < garrison || garrison == 0);
             Assert.True(g.Mines[0].Warehouse < stock);
             Assert.True(g.TotalDestroyed > 0);
-            Assert.Equal(g.TotalExtracted, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
+            Assert.Equal(g.TotalExtracted + g.TotalBought, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
         }
 
         [Fact]
@@ -786,7 +786,7 @@ namespace SpaceTrader.Tests
                 g.BuyConcession(0, 0); g.UpgradeMine(0);
                 g.SetAutoHaul(0, 0);
                 g.Run(220L * GameConfig.TicksPerDay);
-                conserved = g.TotalExtracted == g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed;
+                conserved = g.TotalExtracted + g.TotalBought == g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed;
                 return g.Credits + g.TotalDestroyed * 1000;
             }
             long a = Run(out bool c1), b = Run(out bool c2);
@@ -1207,7 +1207,7 @@ namespace SpaceTrader.Tests
             g.Run(6L * GameConfig.TicksPerDay);
             Assert.True(g.Inventories[1].Sum() > 0 || g.Ships[0].State != ShipState.Docked);
             Assert.Equal(0, g.Inventories[0].Sum());
-            Assert.Equal(g.TotalExtracted, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
+            Assert.Equal(g.TotalExtracted + g.TotalBought, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
         }
 
         [Fact]
@@ -1270,7 +1270,7 @@ namespace SpaceTrader.Tests
             Assert.Null(g.StartMission(0, target.Id, 0, dest));
             g.Universe.Planets[dest].OwnerId = 1;
             g.Run(20L * GameConfig.TicksPerDay);
-            Assert.Equal(g.TotalExtracted, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
+            Assert.Equal(g.TotalExtracted + g.TotalBought, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
             Assert.True(g.Inventories[0].Sum() > 0 || g.Ships[0].CargoQty > 0);
         }
 
@@ -1408,6 +1408,140 @@ namespace SpaceTrader.Tests
             Assert.Equal(g.FuelProdMultPermille, loaded.FuelProdMultPermille);
             Assert.Equal(g.FuelQuota, loaded.FuelQuota);
             Assert.Equal(g.TotalFuelCost, loaded.TotalFuelCost);
+        }
+    }
+}
+namespace SpaceTrader.Tests
+{
+    public class TradeTests
+    {
+        private static GameState Fresh(ulong seed = 5)
+        {
+            var g = GameState.New(seed);
+            g.Credits = 50_000_000;
+            return g;
+        }
+
+        [Fact]
+        public void PurchaseIsLimitedByHoldAndStock()
+        {
+            var g = Fresh();
+            int res = 0;
+            g.Exchanges[0].Entries[res].Stock = 140;
+            Assert.Null(g.BuyCargo(0, res, 140, out int bought));
+            Assert.Equal(g.Ships[0].CargoCapacity, bought);
+            Assert.Equal(140 - bought, g.Exchanges[0].Entries[res].Stock);
+            Assert.NotNull(g.BuyCargo(0, res, 1, out _)); // soute pleine
+        }
+
+        [Fact]
+        public void PurchaseIsLimitedByStock()
+        {
+            var g = Fresh();
+            g.Exchanges[0].Entries[0].Stock = 30;
+            Assert.Null(g.BuyCargo(0, 0, 100, out int bought));
+            Assert.Equal(30, bought);
+        }
+
+        [Fact]
+        public void PurchaseIsLimitedByCredits()
+        {
+            var g = Fresh();
+            g.Credits = g.Exchanges[0].PreviewBuy(0, 10, g.ExchangeFeeBp(0)) + 5;
+            g.Exchanges[0].Entries[0].Stock = 500;
+            Assert.Null(g.BuyCargo(0, 0, 100, out int bought));
+            Assert.InRange(bought, 1, 10);
+            Assert.True(g.Credits >= 0);
+        }
+
+        [Fact]
+        public void TradeTripSellsOnArrivalAndConservesUnits()
+        {
+            var g = Fresh();
+            Assert.Null(g.BuyCargo(0, 0, 100, out int bought));
+            long creditsBefore = g.Credits;
+            Assert.Null(g.SendTrade(0, 1));
+            Assert.Equal(ShipState.Returning, g.Ships[0].State);
+            for (int i = 0; i < 200_000 && g.Ships[0].State != ShipState.Docked; i++) g.Step();
+            Assert.Equal(ShipState.Docked, g.Ships[0].State);
+            Assert.Equal(1, g.TradeTrips);
+            Assert.Equal(0, g.Ships[0].CargoQty);
+            Assert.Equal(g.TotalExtracted + g.TotalBought, g.TotalSold + g.UnitsInStock() + g.TotalStolen + g.TotalTaxed + g.TotalDestroyed);
+        }
+
+        [Fact]
+        public void DockCooldownBlocksImmediateRebuy()
+        {
+            var g = Fresh();
+            g.BuyCargo(0, 0, 50, out _); g.SendTrade(0, 1);
+            for (int i = 0; i < 200_000 && g.Ships[0].State != ShipState.Docked; i++) g.Step();
+            Assert.True(g.Ships[0].DockCooldown > 0);
+            Assert.NotNull(g.BuyCargo(0, 0, 10, out _));
+            g.Run(GameConfig.TradeTurnaroundTicks);
+            Assert.Null(g.BuyCargo(0, 0, 10, out int b));
+            Assert.Equal(10, b);
+        }
+
+        [Fact]
+        public void PreviewMatchesExecution()
+        {
+            var g = Fresh();
+            long quote = g.Exchanges[0].PreviewBuy(0, 40, 200);
+            long real = g.Exchanges[0].Buy(0, 40, 200);
+            Assert.Equal(quote, real);
+            long sq = g.Exchanges[1].PreviewSell(0, 40, 200);
+            Assert.Equal(sq, g.Exchanges[1].Sell(0, 40, 200));
+        }
+
+        [Fact]
+        public void BuyAndSendFailureRestoresState()
+        {
+            var g = Fresh();
+            int stock = g.Exchanges[0].Entries[0].Stock;
+            long credits = g.Credits;
+            Assert.NotNull(g.BuyAndSend(0, 0, 100, 0)); // destination identique
+            Assert.Equal(stock, g.Exchanges[0].Entries[0].Stock);
+            Assert.Equal(credits, g.Credits);
+            Assert.Equal(0, g.TotalBought);
+        }
+
+        [Fact]
+        public void TradeStateSurvivesSaveAndLoad()
+        {
+            var g = Fresh();
+            g.BuyCargo(0, 0, 60, out _);
+            g.SendTrade(0, 1);
+            g.Run(50);
+            var l = SaveGame.FromBytes(SaveGame.ToBytes(g));
+            Assert.Equal(g.TotalBought, l.TotalBought);
+            Assert.Equal(g.Ships[0].CargoCostCents, l.Ships[0].CargoCostCents);
+            Assert.Equal(g.Ships[0].Mission, l.Ships[0].Mission);
+        }
+
+        [Fact]
+        public void TradeShipsAreIgnoredByLogisticsAssignment()
+        {
+            var g = Fresh();
+            g.BuyShip(ShipRole.Trade);
+            BotTools.AssignOneToOne(g);
+            Assert.Equal(AutoMode.None, g.Ships[1].Auto);
+        }
+    }
+}
+namespace SpaceTrader.Tests
+{
+    public class RepositionTests
+    {
+        [Fact]
+        public void EmptyShipCanMoveAndArrivesDocked()
+        {
+            var g = GameState.New(5); g.Credits = 10_000_000;
+            Assert.NotNull(g.SendTrade(0, 1)); // vide sans l'option : refusé
+            Assert.Null(g.Reposition(0, 1));
+            for (int i = 0; i < 200_000 && g.Ships[0].State != ShipState.Docked; i++) g.Step();
+            Assert.Equal(ShipState.Docked, g.Ships[0].State);
+            Assert.Equal(g.ExchangePlanets[1] >= 0 ? g.ExchangePlanets[1] : GameState.CapitalId, g.Ships[0].LocationPlanetId);
+            Assert.Equal(0, g.TradeTrips);
         }
     }
 }

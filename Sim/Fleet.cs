@@ -3,7 +3,8 @@ using System;
 namespace SpaceTrader.Sim
 {
     public enum ShipState { Docked, ToSite, Mining, Returning }
-    public enum ShipMission { Mine, Haul }
+    public enum ShipMission { Mine, Haul, Trade }
+    public enum ShipRole { Logistics, Trade }
     public enum AutoMode { None, Mine, Haul }
 
     public sealed class Ship
@@ -13,6 +14,10 @@ namespace SpaceTrader.Sim
         public long InvestedCents;     // prix d'achat et améliorations, pour la valeur comptable du score
         public int CargoLevel;
         public int SpeedLevel;
+        public ShipRole Role = ShipRole.Logistics;
+        public long CargoCostCents;    // prix payé pour la cargaison de négoce en cours
+        public int DockCooldown;       // ticks restants avant un nouvel achat : chargement, inspection, entretien
+        public long LastTradeProfit;   // résultat net du dernier trajet de négoce (hors carburant)
         public int EscortLevel;        // 0 à MaxSecurityLevel : réduit le risque et les pertes des raids pirates
 
         public int LocationPlanetId;   // planète-capitale où le vaisseau est (ou était) docké

@@ -75,6 +75,24 @@ namespace SpaceTrader.Sim
             return proceeds;
         }
 
+        /// <summary>Produit net d'une vente de qty unités, sans modifier le stock.</summary>
+        public long PreviewSell(int resourceId, int qty, int feeBp = GameConfig.FeeBasisPoints)
+        {
+            var e = Entries[resourceId]; long proceeds = 0;
+            for (int i = 0; i < qty; i++) proceeds += e.PriceAt(e.Stock + i) * (10000 - feeBp) / 10000;
+            return proceeds;
+        }
+
+        /// <summary>Coût d'un achat de qty unités, sans modifier le stock. -1 si le stock est insuffisant.</summary>
+        public long PreviewBuy(int resourceId, int qty, int feeBp = GameConfig.FeeBasisPoints)
+        {
+            var e = Entries[resourceId];
+            if (qty > e.Stock) return -1;
+            long cost = 0;
+            for (int i = 1; i <= qty; i++) cost += (e.PriceAt(e.Stock - i) * (10000 + feeBp) + 9999) / 10000;
+            return cost;
+        }
+
         /// <summary>Coût total pour acheter qty unités (arrondi au centime supérieur, frais inclus). Retourne -1 si stock insuffisant.</summary>
         public long Buy(int resourceId, int qty, int feeBp = GameConfig.FeeBasisPoints)
         {

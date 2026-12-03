@@ -46,20 +46,16 @@
                 <div class="card">
                     <h3>@ResourceCatalog.All[d.ResourceId].Name@(d.Premium ? " [riche]" : "")</h3>
                     <p class="muted">Reste @Fmt.Num(d.Remaining) · rendement @g.YieldPercent(pid, di) % · mineurs libres @g.FreeMiners(pid, di) / @GameConfig.MaxFreeMinersPerDeposit</p>
-                    @if (access == null && g.Ships.Count > 0 && d.Remaining >= g.Ships[0].CargoCapacity)
-                    {
-                        <p>Vaisseau libre : environ @Fmt.Money(BotTools.FreeMiningIncomePerDay(g, g.Ships[0], pid, di)) par jour (avant carburant)</p>
-                    }
                     @if (mine == null)
                     {
                         var cerr = g.ConcessionError(pid, di);
                         @if (cerr == null)
                         {
                             long mcost = BotTools.NewMineCost(g, pid, di), mday = BotTools.MineLevelIncome(g, pid, di);
-                            <p>Mine niveau 1 : @Fmt.Money(mcost), environ @Fmt.Money(mday) par jour@(mday > 0 ? ", rentabilisée en " + Fmt.Dec((double)mcost / mday) + " jours" : "")</p>
+                            <p>Mine niveau 1 : @Fmt.Money(mcost) + transporteur automatique @Fmt.Money(GameConfig.ShipPrice), environ @Fmt.Money(mday) par jour@(mday > 0 ? ", rentabilisée en " + Fmt.Dec((double)mcost / mday) + " jours" : "")</p>
                         }
                         @if (cerr != null) { <p class="warn">@cerr</p> }
-                        else { <button class="good" @onclick="() => BuyMine(pid, di)">Concession + mine : @Fmt.Money(BotTools.NewMineCost(g, pid, di))</button> }
+                        else { <button class="good" @onclick="() => BuyMine(pid, di)">Concession + mine + transporteur : @Fmt.Money(Advisor.MineTotalCost(g, pid, di))</button> }
                     }
                     else
                     {
@@ -70,9 +66,11 @@
                             <button class="good" @onclick="() => Do(g.UpgradeMine(mid))">Améliorer<br />@Fmt.Money(g.Discounted(g.UpgradeCostOf(mine), pid))</button>
                             <button @onclick="() => Do(g.BuySecurity(mid))">Sécurité<br />@Fmt.Money(g.SecurityCost(mine.SecurityLevel))</button>
                         </div>
-                        <button @onclick="() => AssignHaul(mid)">Affecter un transporteur</button>
+                        @if (mine.IsBuilt && g.Ships.Count(s => s.Role == ShipRole.Logistics) < g.Mines.Count(m => m.IsBuilt))
+                        {
+                            <button @onclick="AddHauler">Ajouter un transporteur : @Fmt.Money(GameConfig.ShipPrice)</button>
+                        }
                     }
-                    @if (access == null) { <button class="off" @onclick="() => AssignMiner(pid, di)">Envoyer un mineur libre</button> }
                 </div>
             }
         }
@@ -82,30 +80,12 @@
     private static readonly long[] Amounts = { 5_000_000, 20_000_000, 100_000_000 };
     private void Close() { Host.OpenPlanetId = -1; Host.Notify(); }
 
-    private void BuyMine(int pid, int di)
+    private void BuyMine(int pid, int di) => Do(Advisor.BuyMine(G, pid, di));
+
+    private void AddHauler()
     {
-        string e = G.BuyConcession(pid, di);
-        if (e == null) e = G.UpgradeMine(G.Mines.Count - 1);
+        string e = G.BuyShip(ShipRole.Logistics);
+        BotTools.AssignOneToOne(G);
         Do(e);
-    }
-
-    private Ship FreeShip()
-    {
-        foreach (var s in G.Ships) if (s.State == ShipState.Docked && s.Auto == AutoMode.None) return s;
-        return null;
-    }
-
-    private void AssignHaul(int mineId)
-    {
-        var s = FreeShip();
-        if (s == null) { Do("Aucun vaisseau libre : achetez-en un ou libérez-en dans Flotte"); return; }
-        Do(G.SetAutoHaul(s.Id, mineId));
-    }
-
-    private void AssignMiner(int pid, int di)
-    {
-        var s = FreeShip();
-        if (s == null) { Do("Aucun vaisseau libre : achetez-en un ou libérez-en dans Flotte"); return; }
-        Do(G.SetAutoMine(s.Id, pid, di));
     }
 }

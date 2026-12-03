@@ -12,8 +12,41 @@ class Program
     {
         string mode = args.Length > 0 ? args[0] : "compare";
         if (mode == "menace") { Threat(); return; }
+        if (mode == "arb") { Arb(args.Length > 1 ? int.Parse(args[1]) : 8, args.Length > 2 ? int.Parse(args[2]) : 1, args.Length > 3 ? int.Parse(args[3]) : 1440); return; }
         int n = args.Length > 1 ? int.Parse(args[1]) : 20;
         Compare(n);
+    }
+
+    // Négoce pur : un ou plusieurs cargos, le meilleur gain par tick, aucune mine. Mesure la rentabilité de l'arbitrage seul.
+    static void Arb(int n, int ships, int stepTicks = 1440)
+    {
+        Console.WriteLine($"Négoce pur, {ships} cargo(s), 260 jours, capital initial");
+        Console.WriteLine("seed | crédits J30 | J90 | J260 | trajets | gain moyen/trajet | meilleure opp. initiale (net / coût)");
+        for (ulong seed = 1; seed <= (ulong)n; seed++)
+        {
+            var g = GameState.New(seed);
+            for (int i = 1; i < ships; i++) { g.Credits += GameConfig.ShipPrice; g.BuyShip(ShipRole.Trade); }
+            g.Ships[0].Role = ShipRole.Trade;
+            var first = TradeTools.Opportunities(g, 0);
+            string best = first.Count == 0 ? "aucune" : $"{first[0].Net / 100} / {first[0].Cost / 100} ({ResourceCatalog.All[first[0].ResourceId].Name})";
+            long j30 = 0, j90 = 0;
+            int per = 1440 / stepTicks;
+            for (int day = 0; day < 260 && g.Outcome == GameOutcome.Ongoing; day++)
+            for (int k = 0; k < per; k++)
+            {
+                foreach (var s in g.Ships)
+                {
+                    if (s.State != ShipState.Docked || s.Role != ShipRole.Trade || s.DockCooldown > 0) continue;
+                    var ops = TradeTools.Opportunities(g, s.Id);
+                    if (ops.Count == 0) continue;
+                    var o = ops[0];
+                    g.BuyAndSend(s.Id, o.ResourceId, o.Qty, o.ToX);
+                }
+                g.Run(stepTicks);
+                if (k == per - 1) { if (day == 29) j30 = g.Credits; if (day == 89) j90 = g.Credits; }
+            }
+            Console.WriteLine($"{seed,4} | {j30 / 100,11} | {j90 / 100,7} | {g.Credits / 100,8} | {g.TradeTrips,7} | {(g.TradeTrips == 0 ? 0 : g.TotalTradeProfit / g.TradeTrips / 100),8} | {best}");
+        }
     }
 
     static IBot Make(string name, ulong seed)

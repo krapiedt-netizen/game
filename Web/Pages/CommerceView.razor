@@ -1,0 +1,166 @@
+@inherits HostComponent
+@{
+    var g = G;
+    var trade = g.Ships.Where(s => s.Role == ShipRole.Trade).ToList();
+    if (sel < 0 || sel >= g.Ships.Count || g.Ships[sel].Role != ShipRole.Trade) sel = trade.Count > 0 ? trade[0].Id : -1;
+    Ship ship = sel >= 0 ? g.Ships[sel] : null;
+    int x = ship != null ? g.ShipExchange(ship) : -1;
+    bool docked = ship != null && ship.State == ShipState.Docked;
+    if (ship != null && (!docked || x < 0 || res >= 0 && ship.CargoQty > 0)) { /* ticket inactif */ }
+}
+<AdvicePanel />
+@if (trade.Count == 0)
+{
+    <div class="card"><p>Aucun cargo. Achetez-en un dans l'onglet Flotte.</p></div>
+}
+else
+{
+    @if (trade.Count > 1)
+    {
+        <div class="tabs">
+            @foreach (var s in trade)
+            {
+                int k = s.Id;
+                <button class="@(k == sel ? "on" : "")" @onclick="() => Pick(k)">@s.Name</button>
+            }
+        </div>
+    }
+    <div class="card">
+        <div class="row between"><b>@ship.Name</b><span class="muted">soute @ship.CargoQty / @ship.CargoCapacity</span></div>
+        @if (!docked)
+        {
+            int total = Math.Max(1, g.Universe.TravelTicks(ship.TargetPlanetId, ship.DestPlanetId, ship.Speed));
+            int pct = Math.Clamp(100 - ship.TicksRemaining * 100 / total, 0, 100);
+            <p>@(ship.Mission == ShipMission.Trade ? "En route vers " + g.Universe.Planets[ship.DestPlanetId].Name : "Mission de logistique") · arrivée dans @Fmt.Duration(ship.TicksRemaining)</p>
+            <div class="bar"><i style="width:@pct%"></i></div>
+            @if (ship.CargoQty > 0)
+            {
+                int dx = Math.Max(0, g.ExchangePlanets.IndexOf(ship.DestPlanetId));
+                long est = g.Exchanges[dx].PreviewSell(ship.CargoResourceId, ship.CargoQty, g.ExchangeFeeBp(dx));
+                <p class="muted">@ship.CargoQty @Names.Resource(ship.CargoResourceId), payés @Fmt.Money(ship.CargoCostCents). Vente estimée aux cours actuels : @Fmt.Money(est) (@Signed(est - ship.CargoCostCents)).</p>
+            }
+        }
+        else if (x < 0) { <p class="warn">Dock sans bourse ouverte. Le cargo ne peut pas acheter ici.</p> }
+        else
+        {
+            <p>Au dock : <b>@Names.ExchangeName(g, x)</b>@(ship.LastTradeProfit != 0 ? " · dernier trajet " + Signed(ship.LastTradeProfit) : "")</p>
+            @if (ship.DockCooldown > 0) { <p class="warn">Chargement et inspection : prêt dans @Fmt.Duration(ship.DockCooldown). Les prix se consultent en attendant.</p> }
+        }
+    </div>
+
+    @if (docked && x >= 0 && ship.DockCooldown == 0)
+    {
+        var ops = TradeTools.Opportunities(g, sel, false);
+        var best = ops.GroupBy(o => o.ResourceId).Select(grp => grp.OrderByDescending(o => o.Net).First())
+                      .OrderByDescending(o => o.Net * 1000 / Math.Max(1, o.Ticks)).ToList();
+        <h3 class="sect">Acheter sur @Names.ExchangeName(g, x)</h3>
+        @foreach (var o in best)
+        {
+            int rr = o.ResourceId; var e = g.Exchanges[x].Entries[rr];
+            string col = o.Net > 0 ? "#5fd18a" : "#ef6a6a";
+            <button class="card btnrow @(res == rr ? "sel" : "")" @onclick="() => Choose(rr, o.ToX, o.Qty)">
+                <div class="row between"><b>@Names.Resource(rr)</b><span>@Fmt.Price(e.Price) cr · stock @e.Stock</span></div>
+                <span style="color:@col">Vendre à @Names.ExchangeName(g, o.ToX) : @Signed(o.Net)</span>
+                <span class="muted"> pour @o.Qty u. (@Fmt.Dec(o.ReturnPermille / 10.0) %) · @Fmt.Duration(o.Ticks)</span>
+            </button>
+        }
+        @if (res >= 0 && res != ResourceCatalog.FuelId)
+        {
+            int max = g.MaxBuyable(sel, res);
+            if (qty > max) qty = max;
+            if (qty < 1 && max > 0) qty = max;
+            int cap = ship.CargoCapacity, stock = g.Exchanges[x].Entries[res].Stock;
+            <div class="card ticket">
+                <h3>@Names.Resource(res) : achat sur @Names.ExchangeName(g, x)</h3>
+                <p class="muted">Stock disponible @stock · soute @cap · crédits pour @(g.Credits >= 0 ? Fmt.Num(max) : "0") @(max < Math.Min(cap, stock) ? "(limité par vos crédits)" : max == cap && stock > cap ? "(limité par la soute)" : max == stock ? "(limité par le stock)" : "").</p>
+                <div class="row">
+                    <button class="off" @onclick="() => Step(-10)">-10</button>
+                    <button class="off" @onclick="() => Step(-1)">-1</button>
+                    <span class="center qty">@qty</span>
+                    <button class="off" @onclick="() => Step(1)">+1</button>
+                    <button class="off" @onclick="() => Step(10)">+10</button>
+                </div>
+                <button class="off" @onclick="() => qty = max">Maximum (@max)</button>
+                <p class="muted">Vendre à :</p>
+                <div class="tabs wrap">
+                    @for (int d = 0; d < g.Exchanges.Count; d++)
+                    {
+                        int dd = d;
+                        if (d == x || g.ExchangePlanets[d] < 0 || !g.TradeRouteOpen(x, d)) continue;
+                        long pnet = qty > 0 ? Net(g, ship, x, d, res, qty, out _, out _, out _) : 0;
+                        <button class="@(dest == dd ? "on" : "")" @onclick="() => dest = dd">@Names.ExchangeName(g, d)<br /><span style="color:@(pnet > 0 ? "#5fd18a" : "#ef6a6a")">@Signed(pnet)</span></button>
+                    }
+                </div>
+                @if (dest >= 0 && dest != x && qty > 0)
+                {
+                    long net = Net(g, ship, x, dest, res, qty, out long cost, out long proceeds, out long fuel);
+                    <p>Coût d'achat @Fmt.Money(cost) · vente estimée @Fmt.Money(proceeds) · carburant @Fmt.Money(fuel)<br /><b>Gain net estimé : @Signed(net)</b></p>
+                    <p class="muted">Le prix de vente baisse à chaque unité vendue et les cours bougent pendant le trajet : l'estimation n'est pas garantie.</p>
+                    <button class="good" @onclick="() => Go()">Acheter et envoyer</button>
+                }
+            </div>
+        }
+        <p class="muted">Se déplacer à vide vers :</p>
+        <div class="tabs wrap">
+            @for (int d = 0; d < g.Exchanges.Count; d++)
+            {
+                int dd = d;
+                if (d == x || g.ExchangePlanets[d] < 0 || !g.TradeRouteOpen(x, d)) continue;
+                <button class="off" @onclick="() => Do(g.Reposition(sel, dd))">@Names.ExchangeName(g, d)</button>
+            }
+        </div>
+    }
+
+    <h3 class="sect">Cours comparés (cr par unité)</h3>
+    <div class="card">
+        <table class="matrix">
+            <tr><th></th>@for (int d = 0; d < g.Exchanges.Count; d++) { <th>@Short(d)</th> }</tr>
+            @for (int r = 0; r < ResourceCatalog.All.Length; r++)
+            {
+                if (r == ResourceCatalog.FuelId) continue;
+                int rr = r;
+                long lo = long.MaxValue, hi = 0;
+                for (int d = 0; d < g.Exchanges.Count; d++) { if (g.ExchangePlanets[d] < 0) continue; long pr = g.Exchanges[d].Price(rr); lo = Math.Min(lo, pr); hi = Math.Max(hi, pr); }
+                <tr>
+                    <td>@ResourceCatalog.All[rr].Name</td>
+                    @for (int d = 0; d < g.Exchanges.Count; d++)
+                    {
+                        long pr = g.Exchanges[d].Price(rr);
+                        string c = g.ExchangePlanets[d] < 0 ? "#555" : pr == lo && hi > lo ? "#5fd18a" : pr == hi && hi > lo ? "#f0a84a" : "#fff";
+                        <td style="color:@c">@Fmt.Price(pr)</td>
+                    }
+                </tr>
+            }
+        </table>
+        <p class="muted">Vert : le moins cher, orange : le plus cher. Un écart ne suffit pas : frais, glissement, carburant et durée du trajet le réduisent.</p>
+    </div>
+}
+@code {
+    private int sel = -1, res = -1, qty, dest = -1;
+
+    private string Short(int d) => d == 0 ? "Port" : g2.Alliances[d - 1].Name.Split(' ')[0];
+    private GameState g2 => G;
+
+    private static string Signed(long cents) => (cents >= 0 ? "+" : "-") + Fmt.Money(Math.Abs(cents));
+
+    private void Pick(int id) { sel = id; res = -1; Host.Notify(); }
+    private void Choose(int r, int bestDest, int bestQty) { res = r; dest = bestDest; qty = bestQty; }
+    private void Step(int d) { int max = G.MaxBuyable(sel, res); qty = Math.Clamp(qty + d, 1, Math.Max(1, max)); }
+
+    private static long Net(GameState g, Ship s, int from, int to, int r, int q, out long cost, out long proceeds, out long fuel)
+    {
+        cost = g.Exchanges[from].PreviewBuy(r, q, g.ExchangeFeeBp(from));
+        if (cost < 0) { proceeds = 0; fuel = 0; return 0; }
+        proceeds = g.Exchanges[to].PreviewSell(r, q, g.ExchangeFeeBp(to));
+        int ticks = g.Universe.TravelTicks(g.ExchangePlanets[from], g.ExchangePlanets[to], s.Speed);
+        fuel = g.FuelNeeded(s, ticks) * g.Exchanges[from].Price(ResourceCatalog.FuelId);
+        return proceeds - cost - fuel;
+    }
+
+    private void Go()
+    {
+        string e = G.BuyAndSend(sel, res, qty, dest);
+        if (e == null) { res = -1; dest = -1; }
+        Do(e);
+    }
+}

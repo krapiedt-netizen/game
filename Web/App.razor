@@ -17,10 +17,11 @@ else
             <div class="page">
                 @switch (Host.Tab)
                 {
-                    case 0: <MapView />; break;
+                    case 0: <CommerceView />; break;
                     case 1: <MarketView />; break;
                     case 2: <FleetView />; break;
-                    case 3: <DiplomacyView />; break;
+                    case 3: <MapView />; break;
+                    case 4: <DiplomacyView />; break;
                     default: <MoreView />; break;
                 }
             </div>
@@ -41,7 +42,7 @@ else
 }
 
 @code {
-    private static readonly string[] Tabs = { "Carte", "Bourse", "Flotte", "Alliances", "Plus" };
+    private static readonly string[] Tabs = { "Commerce", "Cours", "Flotte", "Mines", "Alliances", "Plus" };
     private bool dismissedEnd;
     private bool started, disposed;
 

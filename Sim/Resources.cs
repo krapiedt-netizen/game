@@ -61,6 +61,7 @@ namespace SpaceTrader.Sim
         public const int TravelTicksPerDistance = 10;
         public const int InSystemDistance = 1;
 
+        public const int TradeTurnaroundTicks = 480; // 8 h de jeu au dock entre deux trajets de négoce : borne le revenu par la fréquence de clic
         public const long StartingCredits = 3_500_000; // 35 000 crédits : de quoi faire un premier vrai choix (mine, second vaisseau)
         public const long ShipPrice = 1_200_000;
         public const long ShipUpkeepPerDay = 2_000;
